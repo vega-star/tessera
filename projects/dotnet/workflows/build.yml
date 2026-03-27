@@ -1,0 +1,22 @@
+name: Build Dotnet Project
+
+on:
+  push:
+    paths:
+      - "projects/dotnet/**"
+      - "actions/setup-dotnet/**"
+      - ".github/workflows/reusable-build.yml"
+  pull_request:
+    paths:
+      - "projects/dotnet/**"
+      - "actions/setup-dotnet/**"
+      - ".github/workflows/reusable-build.yml"
+
+jobs:
+  build:
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      language: dotnet
+      project_dir: projects/dotnet
+      dotnet_project_path: src/Panoptes/Panoptes.csproj
+      dotnet_test_project_path: tests/Panoptes.Tests/Panoptes.Tests.csproj

@@ -1,0 +1,20 @@
+name: Build Python Project
+
+on:
+  push:
+    paths:
+      - "projects/python/**"
+      - "actions/setup-python/**"
+      - ".github/workflows/reusable-build.yml"
+  pull_request:
+    paths:
+      - "projects/python/**"
+      - "actions/setup-python/**"
+      - ".github/workflows/reusable-build.yml"
+
+jobs:
+  build:
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      language: python
+      project_dir: projects/python

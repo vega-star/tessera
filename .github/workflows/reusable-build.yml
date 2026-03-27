@@ -1,0 +1,79 @@
+name: Reusable Build
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        required: true
+        type: string
+      project_dir:
+        required: true
+        type: string
+      dotnet_version:
+        required: false
+        type: string
+        default: 8.0.x
+      python_version:
+        required: false
+        type: string
+        default: "3.12"
+      java_version:
+        required: false
+        type: string
+        default: "21"
+      dotnet_project_path:
+        required: false
+        type: string
+        default: src/Panoptes/Panoptes.csproj
+      dotnet_test_project_path:
+        required: false
+        type: string
+        default: tests/Panoptes.Tests/Panoptes.Tests.csproj
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.project_dir }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        if: inputs.language == 'dotnet'
+        uses: ./actions/setup-dotnet
+        with:
+          dotnet-version: ${{ inputs.dotnet_version }}
+
+      - name: Build .NET
+        if: inputs.language == 'dotnet'
+        run: |
+          dotnet restore "${{ inputs.dotnet_project_path }}"
+          dotnet build "${{ inputs.dotnet_project_path }}" --configuration Release --no-restore
+          dotnet test "${{ inputs.dotnet_test_project_path }}" --configuration Release --no-build
+
+      - name: Setup Python
+        if: inputs.language == 'python'
+        uses: ./actions/setup-python
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Build Python
+        if: inputs.language == 'python'
+        run: |
+          python -m pip install -e .
+          python -m pip install pytest
+          pytest -q
+
+      - name: Setup Java
+        if: inputs.language == 'java'
+        uses: ./actions/setup-java
+        with:
+          java-version: ${{ inputs.java_version }}
+
+      - name: Build Java
+        if: inputs.language == 'java'
+        run: mvn -B -ntp verify

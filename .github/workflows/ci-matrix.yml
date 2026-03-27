@@ -1,0 +1,26 @@
+name: Monorepo CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  dotnet:
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      language: dotnet
+      project_dir: projects/dotnet
+
+  python:
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      language: python
+      project_dir: projects/python
+
+  java:
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      language: java
+      project_dir: projects/java
