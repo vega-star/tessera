@@ -24,29 +24,67 @@ Panoptes is a monorepo starter kit to validate GitHub Actions locally with Act a
 
 ## Run with Act
 
+The Makefile is the recommended entrypoint for local CI runs.
+
+Show available helpers:
+
+	make help
+
 Run full monorepo matrix:
 
-```bash
-act push -W .github/workflows/ci-matrix.yml
-```
+	make matrix
+
+Dry-run full matrix:
+
+	make matrix-dry
 
 Run only one language project workflow:
 
-```bash
-act push -W projects/dotnet/workflows/build.yml
-act push -W projects/python/workflows/build.yml
-act push -W projects/java/workflows/build.yml
-```
+	make dotnet
+	make python
+	make java
 
-To see the results of the build final artifact, you can use the parameter `--artifact-server-path` to specify a local path where the artifacts will be stored. For example:
+Dry-run one language project workflow:
 
-```bash
-act push -W .github/workflows/ci-matrix.yml --artifact-server-path .outputs/
-```
+	make dotnet-dry
+	make python-dry
+	make java-dry
 
-The local `.actrc` maps `ubuntu-latest` to `panoptes/act-dotnet:8.0` and disables auto-pull.
+List jobs from matrix workflow:
 
-Use the custom Dockerfile to add any additional tools needed by the GitHub Actions in the workflow, ensuring they are available when running locally with Act or in GitHub-hosted runners.
+	make list
+
+Artifacts are exported to `.outputs` by default via `--artifact-server-path`.
+
+To clean artifacts:
+
+	make clean
+
+## Runner image
+
+The Makefile builds and uses the local runner image `panoptes/general-runner:1.0` from the root `Dockerfile`.
+
+Build or rebuild the runner image:
+
+	make image-build
+	make image-rebuild
+
+Open a shell in the runner image:
+
+	make image-shell
+
+Remove the local runner image:
+
+	make image-remove
+
+You can override Makefile variables when needed, for example:
+
+	make RUNNER_IMAGE=panoptes/general-runner:dev image-build
+	make ARTIFACT_DIR=.outputs matrix
+
+The local `.actrc` maps `ubuntu-latest` to `panoptes/general-runner:1.0` and disables auto-pull.
+
+You can still execute Act directly if preferred, but Make targets are preconfigured with the same workflow paths and artifact settings.
 
 ## Path customization
 

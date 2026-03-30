@@ -5,16 +5,16 @@ on:
     paths:
       - "projects/dotnet/**"
       - "actions/setup-dotnet/**"
-      - ".github/workflows/reusable-build.yml"
+      - "org_core/reusables/reusable-build.yml"
   pull_request:
     paths:
       - "projects/dotnet/**"
       - "actions/setup-dotnet/**"
-      - ".github/workflows/reusable-build.yml"
+      - "org_core/reusables/reusable-build.yml"
 
 jobs:
   build:
-    uses: ./.github/workflows/reusable-build.yml
+    uses: ./org_core/reusables/reusable-build.yml
     with:
       language: dotnet
       project_dir: projects/dotnet

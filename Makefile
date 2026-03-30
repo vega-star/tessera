@@ -6,10 +6,10 @@ RUNNER_DOCKERFILE ?= Dockerfile
 ACT ?= act
 DOCKER ?= docker
 
-MATRIX_WORKFLOW ?= .github/workflows/ci-matrix.yml
-DOTNET_WORKFLOW ?= projects/dotnet/workflows/build.yml
-PYTHON_WORKFLOW ?= projects/python/workflows/build.yml
-JAVA_WORKFLOW ?= projects/java/workflows/build.yml
+MATRIX_WORKFLOW ?= .github/workflows/test-matrix.yml
+DOTNET_WORKFLOW ?= projects/dotnet/workflows/caller.yml
+PYTHON_WORKFLOW ?= projects/python/workflows/caller.yml
+JAVA_WORKFLOW ?= projects/java/workflows/caller.yml
 
 ARTIFACT_DIR ?= .outputs
 

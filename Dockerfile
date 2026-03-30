@@ -26,4 +26,7 @@ RUN apt-get update \
 RUN curl -fsSL https://nodejs.org/dist/v20.19.0/node-v20.19.0-linux-x64.tar.xz \
     | tar -xJ -C /usr/local --strip-components=1
 
+# Install Snyk CLI globally to support actions that use it for security scanning.
+RUN npm install -g snyk
+
 CMD ["bash"]

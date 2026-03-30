@@ -8,19 +8,21 @@ on:
 
 jobs:
   dotnet:
-    uses: ./.github/workflows/reusable-build.yml
+    uses: ./org_core/reusables/reusable-build.yml
     with:
       language: dotnet
       project_dir: projects/dotnet
 
   python:
-    uses: ./.github/workflows/reusable-build.yml
+    uses: ./org_core/reusables/reusable-build.yml
+    needs: dotnet
     with:
       language: python
       project_dir: projects/python
 
   java:
-    uses: ./.github/workflows/reusable-build.yml
+    uses: ./org_core/reusables/reusable-build.yml
+    needs: python
     with:
       language: java
       project_dir: projects/java

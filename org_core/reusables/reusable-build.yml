@@ -44,13 +44,13 @@ jobs:
 
       - name: Setup .NET
         if: inputs.language == 'dotnet'
-        uses: ./actions/setup/setup-dotnet
+        uses: ./org_actions/setup/setup-dotnet
         with:
           dotnet-version: ${{ inputs.dotnet_version }}
 
       - name: Build .NET
         if: inputs.language == 'dotnet'
-        uses: ./actions/build/build-dotnet
+        uses: ./org_actions/build/build-dotnet
         with:
           project_dir: ${{ inputs.project_dir }}
           project_path: ${{ inputs.dotnet_project_path }}
@@ -58,24 +58,24 @@ jobs:
 
       - name: Setup Python
         if: inputs.language == 'python'
-        uses: ./actions/setup/setup-python
+        uses: ./org_actions/setup/setup-python
         with:
           python-version: ${{ inputs.python_version }}
 
       - name: Build Python
         if: inputs.language == 'python'
-        uses: ./actions/build/build-python
+        uses: ./org_actions/build/build-python
         with:
           project_dir: ${{ inputs.project_dir }}
 
       - name: Setup Java
         if: inputs.language == 'java'
-        uses: ./actions/setup/setup-java
+        uses: ./org_actions/setup/setup-java
         with:
           java-version: ${{ inputs.java_version }}
 
       - name: Build Java
         if: inputs.language == 'java'
-        uses: ./actions/build/build-java
+        uses: ./org_actions/build/build-java
         with:
           project_dir: ${{ inputs.project_dir }}

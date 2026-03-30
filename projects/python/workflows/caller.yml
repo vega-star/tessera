@@ -5,16 +5,16 @@ on:
     paths:
       - "projects/python/**"
       - "actions/setup-python/**"
-      - ".github/workflows/reusable-build.yml"
+      - "org_core/reusables/reusable-build.yml"
   pull_request:
     paths:
       - "projects/python/**"
       - "actions/setup-python/**"
-      - ".github/workflows/reusable-build.yml"
+      - "org_core/reusables/reusable-build.yml"
 
 jobs:
   build:
-    uses: ./.github/workflows/reusable-build.yml
+    uses: ./org_core/reusables/reusable-build.yml
     with:
       language: python
       project_dir: projects/python
