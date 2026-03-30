@@ -1,0 +1,45 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.2.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "projects", "projects", "{17245595-230B-9055-A944-863F0DDDA8E8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "dotnet", "dotnet", "{564A65B2-CE7D-3ED2-62F1-2FB98C1158E1}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{B108A481-9920-4B8A-D5A8-5EDB9DE0AFB0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Panoptes", "projects\dotnet\src\Panoptes\Panoptes.csproj", "{F9FD4305-89D2-3BE4-09BC-12B68FA15A6D}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{B96CB3AC-3E70-07F7-8127-CA234F9D1D2B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Panoptes.Tests", "projects\dotnet\tests\Panoptes.Tests\Panoptes.Tests.csproj", "{B57C0EC5-85C0-7B0B-8365-ECA4F78455AB}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F9FD4305-89D2-3BE4-09BC-12B68FA15A6D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F9FD4305-89D2-3BE4-09BC-12B68FA15A6D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F9FD4305-89D2-3BE4-09BC-12B68FA15A6D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F9FD4305-89D2-3BE4-09BC-12B68FA15A6D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B57C0EC5-85C0-7B0B-8365-ECA4F78455AB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B57C0EC5-85C0-7B0B-8365-ECA4F78455AB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B57C0EC5-85C0-7B0B-8365-ECA4F78455AB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B57C0EC5-85C0-7B0B-8365-ECA4F78455AB}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{564A65B2-CE7D-3ED2-62F1-2FB98C1158E1} = {17245595-230B-9055-A944-863F0DDDA8E8}
+		{B108A481-9920-4B8A-D5A8-5EDB9DE0AFB0} = {564A65B2-CE7D-3ED2-62F1-2FB98C1158E1}
+		{F9FD4305-89D2-3BE4-09BC-12B68FA15A6D} = {B108A481-9920-4B8A-D5A8-5EDB9DE0AFB0}
+		{B96CB3AC-3E70-07F7-8127-CA234F9D1D2B} = {564A65B2-CE7D-3ED2-62F1-2FB98C1158E1}
+		{B57C0EC5-85C0-7B0B-8365-ECA4F78455AB} = {B96CB3AC-3E70-07F7-8127-CA234F9D1D2B}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {7AB2F1DD-44A8-4ED8-A52C-A48B5DE87F92}
+	EndGlobalSection
+EndGlobal
