@@ -44,36 +44,38 @@ jobs:
 
       - name: Setup .NET
         if: inputs.language == 'dotnet'
-        uses: ./actions/setup-dotnet
+        uses: ./actions/setup/setup-dotnet
         with:
           dotnet-version: ${{ inputs.dotnet_version }}
 
       - name: Build .NET
         if: inputs.language == 'dotnet'
-        run: |
-          dotnet restore "${{ inputs.dotnet_project_path }}"
-          dotnet build "${{ inputs.dotnet_project_path }}" --configuration Release --no-restore
-          dotnet test "${{ inputs.dotnet_test_project_path }}" --configuration Release --no-build
+        uses: ./actions/build/build-dotnet
+        with:
+          project_dir: ${{ inputs.project_dir }}
+          project_path: ${{ inputs.dotnet_project_path }}
+          test_project_path: ${{ inputs.dotnet_test_project_path }}
 
       - name: Setup Python
         if: inputs.language == 'python'
-        uses: ./actions/setup-python
+        uses: ./actions/setup/setup-python
         with:
           python-version: ${{ inputs.python_version }}
 
       - name: Build Python
         if: inputs.language == 'python'
-        run: |
-          python -m pip install -e .
-          python -m pip install pytest
-          pytest -q
+        uses: ./actions/build/build-python
+        with:
+          project_dir: ${{ inputs.project_dir }}
 
       - name: Setup Java
         if: inputs.language == 'java'
-        uses: ./actions/setup-java
+        uses: ./actions/setup/setup-java
         with:
           java-version: ${{ inputs.java_version }}
 
       - name: Build Java
         if: inputs.language == 'java'
-        run: mvn -B -ntp verify
+        uses: ./actions/build/build-java
+        with:
+          project_dir: ${{ inputs.project_dir }}

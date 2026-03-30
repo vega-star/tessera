@@ -1,0 +1,17 @@
+name: Setup .NET
+
+description: Configure .NET SDK for build jobs.
+
+inputs:
+  dotnet-version:
+    description: SDK version or channel to install
+    required: false
+    default: 8.0.x
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}

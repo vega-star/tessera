@@ -1,0 +1,22 @@
+name: Build Java
+
+description: Build, test, and upload artifacts for a Java Maven project.
+
+inputs:
+  project_dir:
+    description: Path to the project root directory (relative to workspace)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Build Java
+      shell: bash
+      working-directory: ${{ inputs.project_dir }}
+      run: mvn -B -ntp verify
+
+    - name: Upload Java artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: java-build
+        path: ${{ inputs.project_dir }}/target/*.jar

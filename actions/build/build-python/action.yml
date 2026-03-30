@@ -1,0 +1,26 @@
+name: Build Python
+
+description: Install and test a Python project.
+
+inputs:
+  project_dir:
+    description: Path to the project root directory (relative to workspace)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Build Python
+      shell: bash
+      working-directory: ${{ inputs.project_dir }}
+      run: |
+        python -m pip install -e .
+        python -m pip install pytest
+        pytest -q
+    
+    - name: Upload Python artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: python-build
+        path: ${{ inputs.project_dir }}
+

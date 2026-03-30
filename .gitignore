@@ -1,3 +1,6 @@
+# General
+.outputs/
+
 # OS/editor
 .DS_Store
 .vscode/
