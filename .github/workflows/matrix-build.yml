@@ -1,4 +1,4 @@
-name: Monorepo CI
+name: Matrix Build (All Projects)
 
 on:
   push:
@@ -8,20 +8,20 @@ on:
 
 jobs:
   dotnet:
-    uses: ./org_core/reusables/reusable-build.yml
+    uses: ./organizations/Local-Core/reusables/reusable-build.yml
     with:
       language: dotnet
       project_dir: projects/dotnet
 
   python:
-    uses: ./org_core/reusables/reusable-build.yml
+    uses: ./organizations/Local-Core/reusables/reusable-build.yml
     needs: dotnet
     with:
       language: python
       project_dir: projects/python
 
   java:
-    uses: ./org_core/reusables/reusable-build.yml
+    uses: ./organizations/Local-Core/reusables/reusable-build.yml
     needs: python
     with:
       language: java

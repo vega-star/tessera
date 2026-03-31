@@ -1,0 +1,24 @@
+name: Build Dotnet Project
+
+on:
+  push:
+    paths:
+      - "projects/dotnet/**"
+      - "organizations/Local-Actions/setup/setup-dotnet/**"
+      - "organizations/Local-Actions/build/build-dotnet/**"
+      - "organizations/Local-Core/reusables/reusable-build.yml"
+  pull_request:
+    paths:
+      - "projects/dotnet/**"
+      - "organizations/Local-Actions/setup/setup-dotnet/**"
+      - "organizations/Local-Actions/build/build-dotnet/**"
+      - "organizations/Local-Core/reusables/reusable-build.yml"
+
+jobs:
+  build:
+    uses: ./organizations/Local-Core/reusables/service-deployment/action.yml
+    with:
+      language: dotnet
+      project_dir: projects/dotnet
+      dotnet_project_path: src/Panoptes/Panoptes.csproj
+      dotnet_test_project_path: tests/Panoptes.Tests/Panoptes.Tests.csproj

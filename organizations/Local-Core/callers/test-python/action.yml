@@ -1,0 +1,22 @@
+name: Build Python Project
+
+on:
+  push:
+    paths:
+      - "projects/python/**"
+      - "organizations/Local-Actions/setup/setup-python/**"
+      - "organizations/Local-Actions/build/build-python/**"
+      - "organizations/Local-Core/reusables/reusable-build.yml"
+  pull_request:
+    paths:
+      - "projects/python/**"
+      - "organizations/Local-Actions/setup/setup-python/**"
+      - "organizations/Local-Actions/build/build-python/**"
+      - "organizations/Local-Core/reusables/reusable-build.yml"
+
+jobs:
+  build:
+    uses: ./organizations/Local-Core/reusables/reusable-build.yml
+    with:
+      language: python
+      project_dir: projects/python

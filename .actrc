@@ -1,2 +1,3 @@
 --pull=false
 -P ubuntu-latest=panoptes/general-runner:1.0
+--artifact-server-path=./.outputs/

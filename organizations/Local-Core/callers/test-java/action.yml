@@ -1,0 +1,22 @@
+name: Build Java Project
+
+on:
+  push:
+    paths:
+      - "projects/java/**"
+      - "organizations/Local-Actions/setup/setup-java/**"
+      - "organizations/Local-Actions/build/build-java/**"
+      - "organizations/Local-Core/reusables/reusable-build.yml"
+  pull_request:
+    paths:
+      - "projects/java/**"
+      - "organizations/Local-Actions/setup/setup-java/**"
+      - "organizations/Local-Actions/build/build-java/**"
+      - "organizations/Local-Core/reusables/reusable-build.yml"
+
+jobs:
+  build:
+    uses: ./organizations/Local-Core/reusables/reusable-build.yml
+    with:
+      language: java
+      project_dir: projects/java

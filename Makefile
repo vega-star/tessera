@@ -1,22 +1,14 @@
+ACT ?= act
+DOCKER ?= docker
 SHELL := /bin/bash
 
 RUNNER_IMAGE ?= panoptes/general-runner:1.0
 RUNNER_DOCKERFILE ?= Dockerfile
 
-ACT ?= act
-DOCKER ?= docker
-
-MATRIX_WORKFLOW ?= .github/workflows/test-matrix.yml
+MATRIX_WORKFLOW ?= .github/workflows/matrix-build.yml
 DOTNET_WORKFLOW ?= projects/dotnet/workflows/caller.yml
 PYTHON_WORKFLOW ?= projects/python/workflows/caller.yml
 JAVA_WORKFLOW ?= projects/java/workflows/caller.yml
-
-ARTIFACT_DIR ?= .outputs
-
-# Flags shared by every act run that executes real workflow steps.
-# --artifact-server-path is required so act starts its local HTTP artifact
-# server and injects ACTIONS_RUNTIME_TOKEN into the runner container.
-ACT_FLAGS ?= --artifact-server-path $(ARTIFACT_DIR)
 
 .PHONY: help image-build image-rebuild image-shell image-remove \
 	list matrix matrix-dry matrix-artifacts \
@@ -63,8 +55,7 @@ list:
 	$(ACT) -W $(MATRIX_WORKFLOW) -l
 
 matrix:
-	mkdir -p $(ARTIFACT_DIR)
-	$(ACT) push -W $(MATRIX_WORKFLOW) $(ACT_FLAGS)
+	$(ACT) push -W $(MATRIX_WORKFLOW)
 
 matrix-dry:
 	$(ACT) push -W $(MATRIX_WORKFLOW) -n
@@ -72,22 +63,19 @@ matrix-dry:
 matrix-artifacts: matrix
 
 dotnet:
-	mkdir -p $(ARTIFACT_DIR)
-	$(ACT) push -W $(DOTNET_WORKFLOW) $(ACT_FLAGS)
+	$(ACT) push -W $(DOTNET_WORKFLOW)
 
 dotnet-dry:
 	$(ACT) push -W $(DOTNET_WORKFLOW) -n
 
 python:
-	mkdir -p $(ARTIFACT_DIR)
-	$(ACT) push -W $(PYTHON_WORKFLOW) $(ACT_FLAGS)
+	$(ACT) push -W $(PYTHON_WORKFLOW)
 
 python-dry:
 	$(ACT) push -W $(PYTHON_WORKFLOW) -n
 
 java:
-	mkdir -p $(ARTIFACT_DIR)
-	$(ACT) push -W $(JAVA_WORKFLOW) $(ACT_FLAGS)
+	$(ACT) push -W $(JAVA_WORKFLOW)
 
 java-dry:
 	$(ACT) push -W $(JAVA_WORKFLOW) -n
