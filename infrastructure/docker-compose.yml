@@ -1,0 +1,72 @@
+# Manages the buildable images in this repository.
+#
+# Services:
+#   sonarqube  — persistent SonarQube instance (started by default)
+#   runner     — Act runner image (build-only, excluded from default `up`)
+#
+# Quick reference:
+#   docker compose build              # build both images
+#   docker compose up -d sonarqube    # start SonarQube in the background
+#   docker compose logs -f sonarqube  # tail SonarQube logs
+#   docker compose down               # stop and remove containers
+#   docker compose --profile build build runner  # (re)build runner only
+
+services:
+
+  # ─── Act runner ─────────────────────────────────────────────────────────────
+  # Used by `act` as the local GitHub Actions runner environment.
+  # Not started by default; use `docker compose --profile build build runner`
+  # to (re)build it, or `make image-build` from the repo root.
+  # Attached to `local` so act containers (--network local) can reach sonarqube.
+  runner:
+    build:
+      context: .
+      dockerfile: images/general-runner/Dockerfile
+    image: panoptes/general-runner:1.0
+    profiles:
+      - build
+    networks:
+      - local
+
+  # ─── SonarQube ──────────────────────────────────────────────────────────────
+  # Persistent SonarQube instance used for local security scanning.
+  # Default credentials: admin / admin  →  change on first login.
+  # Access the UI at http://localhost:9000
+  sonarqube:
+    build:
+      context: .
+      dockerfile: images/sonar/Dockerfile
+    image: panoptes/sonar:latest
+    container_name: sonarqube
+    ports:
+      - "9000:9000"
+    environment:
+      # Required to bypass Elasticsearch bootstrap checks in local/dev environments.
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/api/system/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - local
+
+volumes:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+
+networks:
+  # Shared bridge network used by act runners (--network local in .actrc) and
+  # the sonarqube container so scans can reach http://sonarqube:9000.
+  # Declared external so Compose uses the pre-existing network (created by act
+  # or `docker network create local`) without trying to own or recreate it.
+  local:
+    name: local
+    external: true

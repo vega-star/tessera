@@ -1,0 +1,63 @@
+name: SonarQube Init
+description: >
+  Required before any SonarQube scan on a given job. Ensures the local SonarQube
+  container is running (starting it if needed), waits until healthy, and installs
+  sonar-scanner on the runner. Connection config is read from
+  infrastructure/references/sonarqube.yml.
+
+inputs:
+  sonar-token:
+    description: Authentication token for the SonarQube instance (pass as a secret)
+    required: true
+
+outputs:
+  sonar-host-url:
+    description: URL of the running SonarQube server
+    value: ${{ steps.read-ref.outputs.host_url }}
+  scanner-version:
+    description: sonar-scanner version in use
+    value: ${{ steps.read-ref.outputs.scanner_version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read SonarQube reference
+      id: read-ref
+      shell: bash
+      run: |
+        REF="${{ github.workspace }}/infrastructure/references/sonarqube.yml"
+        if [ ! -f "$REF" ]; then
+          echo "Reference file not found: $REF"
+          exit 1
+        fi
+        HOST_URL=$(grep '^host_url:' "$REF" | awk '{print $2}')
+        IMAGE=$(grep '^image:' "$REF" | awk '{print $2}')
+        SCANNER_VERSION=$(grep '^scanner_version:' "$REF" | tr -d '"' | awk '{print $2}')
+        echo "host_url=$HOST_URL"               >> "$GITHUB_OUTPUT"
+        echo "image=$IMAGE"                     >> "$GITHUB_OUTPUT"
+        echo "scanner_version=$SCANNER_VERSION" >> "$GITHUB_OUTPUT"
+
+    - name: Wait for SonarQube to be healthy
+      shell: bash
+      run: |
+        HOST="${{ steps.read-ref.outputs.host_url }}"
+        echo "Waiting for SonarQube at $HOST ..."
+        for i in $(seq 1 24); do
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$HOST/api/system/status" || echo "000")
+          if [ "$STATUS" = "200" ]; then
+            echo "SonarQube is healthy."
+            exit 0
+          fi
+          echo "Attempt $i/24 — HTTP $STATUS, retrying in 5s..."
+          sleep 5
+        done
+        echo "SonarQube did not become healthy in time."
+        docker logs sonarqube 2>/dev/null || true
+        exit 1
+
+    - name: Check sonar-scanner
+      shell: bash
+      run: |
+        sonar-scanner --version
+

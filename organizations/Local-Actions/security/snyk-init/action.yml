@@ -1,4 +1,4 @@
-name: Snyk Core
+name: Snyk Init
 description: Required before any Snyk action on a given job. Initializes Snyk CLI and authenticates.
 
 runs:

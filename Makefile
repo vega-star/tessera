@@ -1,16 +1,18 @@
 ACT ?= act
 DOCKER ?= docker
+COMPOSE ?= docker compose
+COMPOSE_FILE ?= infrastructure/docker-compose.yml
 SHELL := /bin/bash
 
 RUNNER_IMAGE ?= panoptes/general-runner:1.0
-RUNNER_DOCKERFILE ?= Dockerfile
 
-MATRIX_WORKFLOW ?= .github/workflows/matrix-build.yml
+MATRIX_WORKFLOW ?= .github/workflows/matrix-build/action.yml
 DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/caller.yml
 PYTHON_WORKFLOW ?= projects/python/.github/workflows/caller.yml
 JAVA_WORKFLOW ?= projects/java/.github/workflows/caller.yml
 
-.PHONY: help image-build image-rebuild image-shell image-remove \
+.PHONY: help build rebuild image-shell image-remove \
+	sonar-start sonar-stop sonar-status sonar-logs \
 	list matrix matrix-dry matrix-artifacts \
 	dotnet dotnet-dry python python-dry java java-dry \
 	clean
@@ -19,10 +21,16 @@ help:
 	@echo "Panoptes local CI helpers"
 	@echo ""
 	@echo "Image targets"
-	@echo "  make image-build          Build runner image ($(RUNNER_IMAGE))"
-	@echo "  make image-rebuild        Rebuild runner image without cache"
-	@echo "  make image-shell          Open a shell in runner image"
+	@echo "  make build                Build all images via Compose"
+	@echo "  make rebuild              Rebuild all images without cache"
+	@echo "  make image-shell          Open a shell in the runner image"
 	@echo "  make image-remove         Remove runner image from local Docker"
+	@echo ""
+	@echo "SonarQube targets"
+	@echo "  make sonar-start          Start SonarQube and wait until healthy"
+	@echo "  make sonar-stop           Stop SonarQube (preserves volumes)"
+	@echo "  make sonar-status         Show SonarQube container status"
+	@echo "  make sonar-logs           Tail SonarQube container logs"
 	@echo ""
 	@echo "Act targets"
 	@echo "  make list             List jobs from matrix workflow"
@@ -39,17 +47,29 @@ help:
 	@echo "Utility"
 	@echo "  make clean            Remove local artifact output directory"
 
-image-build:
-	$(DOCKER) build -t $(RUNNER_IMAGE) -f $(RUNNER_DOCKERFILE) .
+build:
+	$(COMPOSE) -f $(COMPOSE_FILE) --profile build build
 
-image-rebuild:
-	$(DOCKER) build --pull --no-cache -t $(RUNNER_IMAGE) -f $(RUNNER_DOCKERFILE) .
+rebuild:
+	$(COMPOSE) -f $(COMPOSE_FILE) --profile build build --no-cache
 
 image-shell:
 	$(DOCKER) run --rm -it $(RUNNER_IMAGE) bash
 
 image-remove:
 	$(DOCKER) rmi $(RUNNER_IMAGE)
+
+sonar-start:
+	$(COMPOSE) -f $(COMPOSE_FILE) up -d --wait sonarqube
+
+sonar-stop:
+	$(COMPOSE) -f $(COMPOSE_FILE) stop sonarqube
+
+sonar-status:
+	$(COMPOSE) -f $(COMPOSE_FILE) ps sonarqube
+
+sonar-logs:
+	$(COMPOSE) -f $(COMPOSE_FILE) logs -f sonarqube
 
 list:
 	$(ACT) -W $(MATRIX_WORKFLOW) -l

@@ -1,0 +1,65 @@
+name: SonarQube Quality Gate
+description: >
+  Runs sonar-scanner against the project and enforces the SonarQube Quality Gate.
+  Must be preceded by sonarqube-core on the same job.
+
+inputs:
+  sonar-host-url:
+    description: SonarQube server URL (use the output of sonarqube-core)
+    required: true
+  sonar-token:
+    description: Authentication token for the SonarQube instance (pass as a secret)
+    required: true
+  project-key:
+    description: SonarQube project key (unique identifier for this project)
+    required: true
+  project-name:
+    description: Human-readable project name shown in SonarQube
+    required: true
+  sources:
+    description: Comma-separated list of source directories to scan
+    required: false
+    default: src
+  coverage-report:
+    description: Path to an XML coverage report to import (optional)
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Run sonar-scanner
+      shell: bash
+      run: |
+        EXTRA_ARGS=""
+        if [ -n "${{ inputs.coverage-report }}" ]; then
+          EXTRA_ARGS="-Dsonar.coverage.jacoco.xmlReportPaths=${{ inputs.coverage-report }}"
+        fi
+
+        sonar-scanner \
+          -Dsonar.host.url="${{ inputs.sonar-host-url }}" \
+          -Dsonar.token="${{ inputs.sonar-token }}" \
+          -Dsonar.projectKey="${{ inputs.project-key }}" \
+          -Dsonar.projectName="${{ inputs.project-name }}" \
+          -Dsonar.sources="${{ inputs.sources }}" \
+          $EXTRA_ARGS
+
+    - name: Enforce Quality Gate
+      shell: bash
+      run: |
+        HOST="${{ inputs.sonar-host-url }}"
+        TOKEN="${{ inputs.sonar-token }}"
+        PROJECT="${{ inputs.project-key }}"
+
+        echo "Checking Quality Gate for project: $PROJECT"
+        STATUS=$(curl -s \
+          "$HOST/api/qualitygates/project_status?projectKey=$PROJECT" \
+          -u "$TOKEN:" \
+          | grep -o '"status":"[^"]*"' | head -1 | awk -F'"' '{print $4}')
+
+        echo "Quality Gate status: $STATUS"
+        if [ "$STATUS" != "OK" ]; then
+          echo "Quality Gate FAILED. Review results at $HOST/dashboard?id=$PROJECT"
+          exit 1
+        fi
+        echo "Quality Gate PASSED."

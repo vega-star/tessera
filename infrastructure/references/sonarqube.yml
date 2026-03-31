@@ -1,0 +1,7 @@
+# SonarQube connection reference
+# Points to the persistent local SonarQube instance (panoptes/sonar image).
+# The token is NOT stored here — pass it as a secret via the sonarqube-core action input.
+
+host_url: http://sonarqube:9000
+image: panoptes/sonar:latest
+scanner_version: "6.2.1.4610"

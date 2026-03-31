@@ -3,11 +3,13 @@
 # This ensures they are available when running the actions locally with act or in the GitHub-hosted runners.
 FROM mcr.microsoft.com/dotnet/sdk:8.0-jammy
 
+ENV SONAR_SCANNER_VERSION=6.2.1.4610
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Keep the image small while providing tools required by common GitHub Actions.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        npm \
         dotnet-sdk-8.0 \
         ca-certificates \
         curl \
@@ -23,11 +25,16 @@ RUN apt-get update \
         xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
+# Install Snyk CLI globally to support actions that use it for security scanning.
+RUN npm install -g snyk
+
 # JavaScript actions executed by act require a node binary in the runner container.
 RUN curl -fsSL https://nodejs.org/dist/v20.19.0/node-v20.19.0-linux-x64.tar.xz \
     | tar -xJ -C /usr/local --strip-components=1
 
-# Install Snyk CLI globally to support actions that use it for security scanning.
-RUN npm install -g snyk
+# Install sonar-scanner CLI globally to support SonarQube analysis in actions that require it.
+RUN curl -sSL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_SCANNER_VERSION}-linux-x64.zip" -o /tmp/sonar-scanner.zip \
+    && unzip -q /tmp/sonar-scanner.zip -d /opt \
+    && ln -s "/opt/sonar-scanner-${SONAR_SCANNER_VERSION}-linux-x64/bin/sonar-scanner" /usr/local/bin/sonar-scanner
 
 CMD ["bash"]
