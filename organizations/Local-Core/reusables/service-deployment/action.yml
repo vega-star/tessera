@@ -33,10 +33,15 @@ jobs:
       run:
         shell: bash
         working-directory: ${{ inputs.project_dir }}
+    outputs:
+      artifact-name: ${{ steps.modular-build.outputs.artifact-name }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: ${{ inputs.project_dir }}
+          sparse-checkout-cone-mode: true
 
       - name: Modular Setup
         uses: ./organizations/Local-Core/reusables/modular-service-setup
@@ -45,6 +50,7 @@ jobs:
           language_version: ${{ inputs.language_version }}
 
       - name: Modular Build
+        id: modular-build
         uses: ./organizations/Local-Core/reusables/modular-service-build
         with:
           language: ${{ inputs.language }}
@@ -60,12 +66,17 @@ jobs:
         if: inputs.security_scan == 'true'
         uses: ./organizations/Local-Actions/security/snyk-sast
         with:
-          project_dir: ${{ inputs.project_dir }}
           test_command: snyk test --all-projects --severity-threshold=high
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+          path: artifact/
+
       - name: Deploy to Local Environment
-        run: echo "Deploying to local environment..." # Placeholder for actual deployment steps
+        run: echo "Deploying ${{ needs.build.outputs.artifact-name }} to local environment..."

@@ -5,7 +5,8 @@ description: Restore, build, test, and upload artifacts for a .NET project.
 inputs:
   project_dir:
     description: Path to the project root directory (relative to workspace)
-    required: true
+    required: false
+    default: .
   project_path:
     description: Path to the .csproj file (relative to project_dir)
     required: false
@@ -14,6 +15,11 @@ inputs:
     description: Path to the test .csproj file (relative to project_dir)
     required: false
     default: tests/Panoptes.Tests/Panoptes.Tests.csproj
+
+outputs:
+  artifact-name:
+    description: Name of the uploaded artifact
+    value: dotnet-build
 
 runs:
   using: composite
@@ -24,7 +30,11 @@ runs:
       run: |
         dotnet restore "${{ inputs.project_path }}"
         dotnet build "${{ inputs.project_path }}" --configuration Release --no-restore
-        dotnet test "${{ inputs.test_project_path }}" --configuration Release --no-build
+
+    - name: .NET Test
+      shell: bash
+      working-directory: ${{ inputs.project_dir }}
+      run: dotnet test "${{ inputs.test_project_path }}" --configuration Release --no-build
 
     - name: Upload .NET artifact
       uses: actions/upload-artifact@v4

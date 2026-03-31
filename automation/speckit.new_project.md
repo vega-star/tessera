@@ -22,34 +22,37 @@ Create the standard project layout under `projects/<project>/`:
 **Python**
 ```
 projects/<project>/
+├── .github/
+│   └── workflows/      ← directory only, caller.yml added in Step 3
 ├── src/
 │   └── <package>/
 │       └── __init__.py
 ├── tests/
 │   └── test_<package>.py
-├── pyproject.toml
-└── workflows/          ← directory only, caller.yml added in Step 3
+└── pyproject.toml
 ```
 
 **Java**
 ```
 projects/<project>/
+├── .github/
+│   └── workflows/
 ├── src/
 │   ├── main/java/io/panoptes/
 │   └── test/java/io/panoptes/
-├── pom.xml
-└── workflows/
+└── pom.xml
 ```
 
 **.NET**
 ```
 projects/<project>/
+├── .github/
+│   └── workflows/
 ├── src/<ProjectName>/
 │   ├── <ProjectName>.csproj
 │   └── Program.cs
-├── tests/<ProjectName>.Tests/
-│   └── <ProjectName>.Tests.csproj
-└── workflows/
+└── tests/<ProjectName>.Tests/
+    └── <ProjectName>.Tests.csproj
 ```
 
 ---
@@ -92,22 +95,22 @@ For **.NET**, also pass:
 
 ---
 
-## Step 3 — Create the symlink in the project's `workflows/` folder
+## Step 3 — Create the symlink in the project's `.github/workflows/` folder
 
 The project must **not** contain a copy of the caller. Create a symlink instead:
 
 ```sh
-mkdir -p projects/<project>/workflows
-ln -s ../../../organizations/Local-Core/callers/test-<project>/action.yml \
-      projects/<project>/workflows/caller.yml
+mkdir -p projects/<project>/.github/workflows
+ln -s ../../../../organizations/Local-Core/callers/test-<project>/action.yml \
+      projects/<project>/.github/workflows/caller.yml
 ```
 
 Verify the link resolves correctly:
 ```sh
-ls -la projects/<project>/workflows/caller.yml
-# Expected: caller.yml -> ../../../organizations/Local-Core/callers/test-<project>/action.yml
+ls -la projects/<project>/.github/workflows/caller.yml
+# Expected: caller.yml -> ../../../../organizations/Local-Core/callers/test-<project>/action.yml
 
-cat projects/<project>/workflows/caller.yml
+cat projects/<project>/.github/workflows/caller.yml
 # Should print the caller content without errors
 ```
 
@@ -137,7 +140,7 @@ Run the new project workflow in isolation using `make` or `act` directly:
 make <project>
 
 # Or directly with act
-act push --workflows projects/<project>/workflows/caller.yml \
+act push --workflows projects/<project>/.github/workflows/caller.yml \
          --artifact-server-path .outputs
 ```
 
@@ -148,7 +151,7 @@ Confirm the job succeeds and the build artifact appears under `.outputs/`.
 ## Checklist
 
 - [ ] Project directory scaffolded under `projects/<project>/`
-- [ ] `org_core/callers/test-<project>/action.yml` created (real file)
-- [ ] `projects/<project>/workflows/caller.yml` is a symlink to the caller above
+- [ ] `organizations/Local-Core/callers/test-<project>/action.yml` created (real file)
+- [ ] `projects/<project>/.github/workflows/caller.yml` is a symlink to the caller above
 - [ ] New job added to `.github/workflows/test-matrix.yml`
 - [ ] Local Act run passes and artifact is present in `.outputs/`

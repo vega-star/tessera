@@ -8,11 +8,11 @@ The infrastructure for testing the actions runs locally using Terraform and mini
 
 ## Repository layout
 
-- `actions/`: reusable composite actions shared by all projects
-- `.github/workflows/`: reusable and orchestration workflows
-- `projects/dotnet/`: .NET sample app + tests
-- `projects/python/`: Python sample package + tests
-- `projects/java/`: Java/Maven sample + tests
+- `organizations/`: represents the GitHub organizations which contain the reusable actions and workflows. This is a logical structure to mirror how the code would be organized if it were actually published as GitHub Actions.
+  - `Local-Actions/`: contains reusable composite actions for setup and build steps, organized by language.
+  - `Local-Automation/`: contains specific workflows that orchestrate the composite actions for different purposes (e.g., service provisioning, repository creation).
+  - `Local-Core/`: contains reusable workflows that orchestrate the composite actions, as well as the caller files that trigger on project changes.
+- `projects/`: contains sample projects in different languages, each with its own source code, tests, and a `workflows/` folder that contains a symlink to the caller in `organizations/Local-Core/callers/`.
 
 ## Shared actions
 

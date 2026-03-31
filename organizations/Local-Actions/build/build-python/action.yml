@@ -5,7 +5,13 @@ description: Install and test a Python project.
 inputs:
   project_dir:
     description: Path to the project root directory (relative to workspace)
-    required: true
+    required: false
+    default: .
+
+outputs:
+  artifact-name:
+    description: Name of the uploaded artifact
+    value: python-build
 
 runs:
   using: composite
@@ -22,5 +28,5 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: python-build
-        path: ${{ inputs.project_dir }}
+        path: ${{ inputs.project_dir }}/src
 

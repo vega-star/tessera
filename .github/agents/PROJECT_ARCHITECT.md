@@ -28,11 +28,12 @@ projects/
 └── <project-name>/
     ├── src/               # Source code (language-specific layout)
     ├── tests/             # Test code (language-specific layout)
-    └── workflows/
-        └── caller.yml     # Symlink → ../../../organizations/Local-Core/callers/test-<project-name>/action.yml
+    └── .github/
+        └── workflows/
+            └── caller.yml     # Symlink → ../../../../organizations/Local-Core/callers/test-<project-name>/action.yml
 ```
 
-The `workflows/caller.yml` is always a **symlink**. The real file is owned by
+The `.github/workflows/caller.yml` is always a **symlink**. The real file is owned by
 `organizations/Local-Core/callers/test-<project-name>/action.yml`. This prevents
 file duplication and ensures the caller is maintained in one place.
 
@@ -85,7 +86,7 @@ the relevant `organizations/Local-Actions/` paths and `organizations/Local-Core/
 |---|---|---|
 | Project directory | `projects/<technology>` or `projects/<app-name>` | `projects/dotnet` |
 | Caller file | `organizations/Local-Core/callers/test-<project>/action.yml` | `organizations/Local-Core/callers/test-dotnet/action.yml` |
-| Symlink | `projects/<project>/workflows/caller.yml` | `projects/dotnet/workflows/caller.yml` |
+| Symlink | `projects/<project>/.github/workflows/caller.yml` | `projects/dotnet/.github/workflows/caller.yml` |
 | CI matrix job | matches project directory name | `dotnet:`, `java:` |
-| Symlink | `projects/<project>/workflows/caller.yml` | `projects/dotnet/workflows/caller.yml` |
+| Symlink | `projects/<project>/.github/workflows/caller.yml` | `projects/dotnet/.github/workflows/caller.yml` |
 | CI matrix job | matches project directory name | `dotnet:`, `java:` |

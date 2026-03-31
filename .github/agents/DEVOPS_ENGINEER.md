@@ -33,8 +33,9 @@ panoptes/
 │           └── test-python/action.yml
 ├── projects/
 │   └── <project>/
-│       └── workflows/
-│           └── caller.yml   # Symlink → ../../../organizations/Local-Core/callers/test-<project>/action.yml
+│       └── .github/
+│           └── workflows/
+│               └── caller.yml   # Symlink → ../../../../organizations/Local-Core/callers/test-<project>/action.yml
 ├── .github/workflows/
 │   └── matrix-build.yml     # Monorepo CI: calls reusable workflows for all projects
 ├── .actrc                   # Act local runner config
@@ -74,15 +75,15 @@ Project workflow files are symlinks. The real file always lives in `organization
 
 ```
 # Correct — real file in organizations/Local-Core/callers/, symlink in project
-projects/<project>/workflows/caller.yml  →  ../../../organizations/Local-Core/callers/test-<project>/action.yml
+projects/<project>/.github/workflows/caller.yml  →  ../../../../organizations/Local-Core/callers/test-<project>/action.yml
 
 # Wrong — never make organizations/Local-Core/callers/ point into projects/
 ```
 
 To create the symlink for a new project:
 ```sh
-ln -s ../../../organizations/Local-Core/callers/test-<project>/action.yml \
-      projects/<project>/workflows/caller.yml
+ln -s ../../../../organizations/Local-Core/callers/test-<project>/action.yml \
+      projects/<project>/.github/workflows/caller.yml
 ```
 
 ---
@@ -106,7 +107,7 @@ Common `make` targets:
 ### Extracting Artifacts Locally
 Act's built-in artifact server is activated with `--artifact-server-path`:
 ```sh
-act push --workflows projects/dotnet/workflows/caller.yml \
+act push --workflows projects/dotnet/.github/workflows/caller.yml \
          --artifact-server-path .outputs
 ```
 Artifacts land under `.outputs/<run-id>/<artifact-name>/`.

@@ -6,9 +6,9 @@ RUNNER_IMAGE ?= panoptes/general-runner:1.0
 RUNNER_DOCKERFILE ?= Dockerfile
 
 MATRIX_WORKFLOW ?= .github/workflows/matrix-build.yml
-DOTNET_WORKFLOW ?= projects/dotnet/workflows/caller.yml
-PYTHON_WORKFLOW ?= projects/python/workflows/caller.yml
-JAVA_WORKFLOW ?= projects/java/workflows/caller.yml
+DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/caller.yml
+PYTHON_WORKFLOW ?= projects/python/.github/workflows/caller.yml
+JAVA_WORKFLOW ?= projects/java/.github/workflows/caller.yml
 
 .PHONY: help image-build image-rebuild image-shell image-remove \
 	list matrix matrix-dry matrix-artifacts \
@@ -55,10 +55,10 @@ list:
 	$(ACT) -W $(MATRIX_WORKFLOW) -l
 
 matrix:
-	$(ACT) push -W $(MATRIX_WORKFLOW)
+	$(ACT) workflow_dispatch -W $(MATRIX_WORKFLOW)
 
 matrix-dry:
-	$(ACT) push -W $(MATRIX_WORKFLOW) -n
+	$(ACT) workflow_dispatch -W $(MATRIX_WORKFLOW) -n
 
 matrix-artifacts: matrix
 

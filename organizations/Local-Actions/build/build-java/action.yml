@@ -5,7 +5,13 @@ description: Build, test, and upload artifacts for a Java Maven project.
 inputs:
   project_dir:
     description: Path to the project root directory (relative to workspace)
-    required: true
+    required: false
+    default: .
+
+outputs:
+  artifact-name:
+    description: Name of the uploaded artifact
+    value: java-build
 
 runs:
   using: composite
