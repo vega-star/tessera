@@ -8,6 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Keep the image small while providing tools required by common GitHub Actions.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        dotnet-sdk-8.0 \
         ca-certificates \
         curl \
         git \

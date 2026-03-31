@@ -5,8 +5,7 @@ description: Configure .NET SDK for build jobs.
 inputs:
   dotnet-version:
     description: SDK version or channel to install
-    required: false
-    default: 8.0.x
+    required: true
 
 runs:
   using: composite

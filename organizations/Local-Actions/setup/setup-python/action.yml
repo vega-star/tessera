@@ -5,8 +5,7 @@ description: Configure Python for build jobs.
 inputs:
   python-version:
     description: Python version or channel
-    required: false
-    default: "3.12"
+    required: true
 
 runs:
   using: composite

@@ -1,0 +1,26 @@
+name: Snyk SAST Test
+description: Run Snyk SAST tests on the codebase.
+
+inputs:
+  project_dir:
+    description: Path to the project root directory (relative to workspace)
+    required: true
+  test_command:
+    description: Command to run Snyk SAST tests
+    required: false
+    default: snyk test --all-projects --severity-threshold=high
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+    
+    - name: Run Snyk SAST tests
+      shell: bash
+      working-directory: ${{ inputs.project_dir }}
+      run: |
+        # Skip install due to Snyk CLI being pre-installed in the runner image
+
+        # Run the provided Snyk test command
+        ${{ inputs.test_command }}

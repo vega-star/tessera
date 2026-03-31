@@ -1,0 +1,31 @@
+name: Modular Service Setup
+description: A reusable action to set up the environment for service deployment jobs, including language runtimes and security tools.
+
+inputs:
+  language:
+    required: true
+    type: string
+  language_version:
+    required: true
+    type: string
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      if: inputs.language == 'dotnet'
+      uses: ./organizations/Local-Actions/setup/setup-dotnet
+      with:
+        dotnet-version: ${{ inputs.language_version }}
+
+    - name: Setup Python
+      if: inputs.language == 'python'
+      uses: ./organizations/Local-Actions/setup/setup-python
+      with:
+        python-version: ${{ inputs.language_version }}
+    
+    - name: Setup Java
+      if: inputs.language == 'java'
+      uses: ./organizations/Local-Actions/setup/setup-java
+      with:
+        java-version: ${{ inputs.language_version }}

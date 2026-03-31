@@ -1,5 +1,6 @@
 # General
 .outputs/
+outputs/
 
 # OS/editor
 .DS_Store

@@ -1,4 +1,5 @@
-name: Reusable Build
+name: Reusable Service Deployment
+description: A reusable workflow for deploying services in a local environment, supporting multiple languages and security scanning
 
 on:
   workflow_call:
@@ -6,21 +7,16 @@ on:
       language:
         required: true
         type: string
+      language_version:
+        required: true
+        type: string
       project_dir:
         required: true
         type: string
-      dotnet_version:
+      security_scan:
         required: false
-        type: string
-        default: 8.0.x
-      python_version:
-        required: false
-        type: string
-        default: "3.12"
-      java_version:
-        required: false
-        type: string
-        default: "21"
+        type: boolean
+        default: false
       dotnet_project_path:
         required: false
         type: string
@@ -42,40 +38,34 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET
-        if: inputs.language == 'dotnet'
-        uses: ./organizations/Local-Actions/setup/setup-dotnet
+      - name: Modular Setup
+        uses: ./organizations/Local-Core/reusables/modular-service-setup
         with:
-          dotnet-version: ${{ inputs.dotnet_version }}
+          language: ${{ inputs.language }}
+          language_version: ${{ inputs.language_version }}
 
-      - name: Build .NET
-        if: inputs.language == 'dotnet'
-        uses: ./organizations/Local-Actions/build/build-dotnet
+      - name: Modular Build
+        uses: ./organizations/Local-Core/reusables/modular-service-build
+        with:
+          language: ${{ inputs.language }}
+          project_dir: ${{ inputs.project_dir }}
+          dotnet_project_path: ${{ inputs.dotnet_project_path }}
+          dotnet_test_project_path: ${{ inputs.dotnet_test_project_path }}
+      
+      - name: Snyk Core
+        if: inputs.security_scan == 'true'
+        uses: ./organizations/Local-Actions/security/snyk-core
+      
+      - name: Snyk SAST
+        if: inputs.security_scan == 'true'
+        uses: ./organizations/Local-Actions/security/snyk-sast
         with:
           project_dir: ${{ inputs.project_dir }}
-          project_path: ${{ inputs.dotnet_project_path }}
-          test_project_path: ${{ inputs.dotnet_test_project_path }}
+          test_command: snyk test --all-projects --severity-threshold=high
 
-      - name: Setup Python
-        if: inputs.language == 'python'
-        uses: ./organizations/Local-Actions/setup/setup-python
-        with:
-          python-version: ${{ inputs.python_version }}
-
-      - name: Build Python
-        if: inputs.language == 'python'
-        uses: ./organizations/Local-Actions/build/build-python
-        with:
-          project_dir: ${{ inputs.project_dir }}
-
-      - name: Setup Java
-        if: inputs.language == 'java'
-        uses: ./organizations/Local-Actions/setup/setup-java
-        with:
-          java-version: ${{ inputs.java_version }}
-
-      - name: Build Java
-        if: inputs.language == 'java'
-        uses: ./organizations/Local-Actions/build/build-java
-        with:
-          project_dir: ${{ inputs.project_dir }}
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to Local Environment
+        run: echo "Deploying to local environment..." # Placeholder for actual deployment steps

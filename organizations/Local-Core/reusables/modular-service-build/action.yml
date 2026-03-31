@@ -1,0 +1,39 @@
+name: Modular Service Build
+description: A reusable action to build services in a modular way, supporting multiple languages and project structures
+
+inputs:
+  language:
+    required: true
+    type: string
+  project_dir:
+    required: true
+    type: string
+  dotnet_project_path:
+    required: false
+    type: string
+  dotnet_test_project_path:
+    required: false
+    type: string
+
+runs:
+  using: composite
+  steps:
+    - name: Build .NET
+      if: inputs.language == 'dotnet'
+      uses: ./organizations/Local-Actions/build/build-dotnet
+      with:
+        project_dir: ${{ inputs.project_dir }}
+        project_path: ${{ inputs.dotnet_project_path }}
+        test_project_path: ${{ inputs.dotnet_test_project_path }}
+    
+    - name: Build Python
+      if: inputs.language == 'python'
+      uses: ./organizations/Local-Actions/build/build-python
+      with:
+        project_dir: ${{ inputs.project_dir }}
+    
+    - name: Build Java
+      if: inputs.language == 'java'
+      uses: ./organizations/Local-Actions/build/build-java
+      with:
+        project_dir: ${{ inputs.project_dir }}

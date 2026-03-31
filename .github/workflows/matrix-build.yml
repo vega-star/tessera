@@ -1,28 +1,31 @@
 name: Matrix Build (All Projects)
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      max-parallel:
+        description: Maximum number of parallel jobs to run
+        required: false
+        default: 3
 
 jobs:
-  dotnet:
-    uses: ./organizations/Local-Core/reusables/reusable-build.yml
+  build-matrix:
+    strategy:
+      max-parallel: ${{ github.event.inputs.max-parallel }}
+      matrix:
+        include:
+          - language: dotnet
+            language_version: "8.0.x"
+            project_dir: projects/dotnet
+          - language: python
+            language_version: "3.12"
+            project_dir: projects/python
+          - language: java
+            language_version: "21"
+            project_dir: projects/java
+    name: Build ${{ matrix.language }} Project
+    uses: ./organizations/Local-Core/reusables/service-deployment/action.yml
     with:
-      language: dotnet
-      project_dir: projects/dotnet
-
-  python:
-    uses: ./organizations/Local-Core/reusables/reusable-build.yml
-    needs: dotnet
-    with:
-      language: python
-      project_dir: projects/python
-
-  java:
-    uses: ./organizations/Local-Core/reusables/reusable-build.yml
-    needs: python
-    with:
-      language: java
-      project_dir: projects/java
+      language: ${{ matrix.language }}
+      language_version: ${{ matrix.language_version }}
+      project_dir: ${{ matrix.project_dir }}

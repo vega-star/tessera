@@ -1,6 +1,10 @@
-# Panoptes
+# Panoptes - Modular Actions Testing Framework
 
-Panoptes is a monorepo starter kit to validate GitHub Actions locally with Act across multiple languages.
+Panoptes is a project intended to develop, test, and validate GitHub Actions **fully locally** using [Act from Nektos](https://github.com/nektos/act) coupled with Terraform, custom images, and more.
+
+The repository is structured as a monorepo with multiple sample projects in different languages, all sharing a common CI pipeline defined via reusable GitHub Actions and workflows.
+
+The infrastructure for testing the actions runs locally using Terraform and minikube.
 
 ## Repository layout
 
@@ -24,7 +28,7 @@ Panoptes is a monorepo starter kit to validate GitHub Actions locally with Act a
 
 ## Run with Act
 
-The Makefile is the recommended entrypoint for local CI runs.
+The makefile provides convenient targets for running the CI matrix, building the runner image, and managing artifacts.
 
 Show available helpers:
 
@@ -63,6 +67,8 @@ To clean artifacts:
 ## Runner image
 
 The Makefile builds and uses the local runner image `panoptes/general-runner:1.0` from the root `Dockerfile`.
+
+The `.actrc` file configures Act to use the local runner image and sets the artifact export path, change as needed.
 
 Build or rebuild the runner image:
 

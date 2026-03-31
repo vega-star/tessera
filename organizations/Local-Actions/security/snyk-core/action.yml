@@ -1,0 +1,16 @@
+name: Snyk Core
+description: Required before any Snyk action on a given job. Initializes Snyk CLI and authenticates.
+
+runs:
+  using: composite
+  steps:
+    - name: Snyk Check
+      run: |
+        if ! command -v snyk &> /dev/null; then
+          echo "Snyk CLI not found. Please install it to use this action."
+          exit 1
+        fi
+
+    - name: Initialize Snyk CLI
+      run: |
+        snyk auth
