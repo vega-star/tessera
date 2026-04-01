@@ -24,6 +24,10 @@ inputs:
     description: Path to an XML coverage report to import (optional)
     required: false
     default: ""
+  java-binaries:
+    description: Path to compiled Java classes (required for Java projects, e.g. target/classes)
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -33,7 +37,10 @@ runs:
       run: |
         EXTRA_ARGS=""
         if [ -n "${{ inputs.coverage-report }}" ]; then
-          EXTRA_ARGS="-Dsonar.coverage.jacoco.xmlReportPaths=${{ inputs.coverage-report }}"
+          EXTRA_ARGS="$EXTRA_ARGS -Dsonar.coverage.jacoco.xmlReportPaths=${{ inputs.coverage-report }}"
+        fi
+        if [ -n "${{ inputs.java-binaries }}" ]; then
+          EXTRA_ARGS="$EXTRA_ARGS -Dsonar.java.binaries=${{ inputs.java-binaries }}"
         fi
 
         sonar-scanner \

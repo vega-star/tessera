@@ -69,6 +69,15 @@ jobs:
           language: ${{ inputs.language }}
           language_version: ${{ inputs.language_version }}
 
+      - name: Modular Build
+        id: modular-build
+        uses: ./organizations/Local-Core/reusables/modular-service-build
+        with:
+          language: ${{ inputs.language }}
+          project_dir: ${{ inputs.project_dir }}
+          dotnet_project_path: ${{ inputs.dotnet_project_path }}
+          dotnet_test_project_path: ${{ inputs.dotnet_test_project_path }}
+
       - name: Snyk Init
         if: inputs.security_scan == true
         uses: ./organizations/Local-Actions/security/snyk-init
@@ -83,6 +92,16 @@ jobs:
         id: project-key
         shell: bash
         run: echo "key=$(basename '${{ inputs.project_dir }}')" >> "$GITHUB_OUTPUT"
+
+      - name: Derive Java binaries path
+        id: java-binaries
+        shell: bash
+        run: |
+          if [ "${{ inputs.language }}" = "java" ]; then
+            echo "path=${{ inputs.project_dir }}/target/classes" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: SonarQube Init
         id: sonar-init
@@ -102,15 +121,7 @@ jobs:
           project-key: ${{ steps.project-key.outputs.key }}
           project-name: ${{ steps.project-key.outputs.key }}
           sources: ${{ inputs.project_dir }}/src
-      
-      - name: Modular Build
-        id: modular-build
-        uses: ./organizations/Local-Core/reusables/modular-service-build
-        with:
-          language: ${{ inputs.language }}
-          project_dir: ${{ inputs.project_dir }}
-          dotnet_project_path: ${{ inputs.dotnet_project_path }}
-          dotnet_test_project_path: ${{ inputs.dotnet_test_project_path }}
+          java-binaries: ${{ steps.java-binaries.outputs.path }}
 
   deploy:
     needs: build
