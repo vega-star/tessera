@@ -1,0 +1,4 @@
+# requirements.txt for panoptes-python sample project
+# This project is intentionally lightweight and has no runtime dependencies.
+# Add test dependencies below if needed.
+pytest

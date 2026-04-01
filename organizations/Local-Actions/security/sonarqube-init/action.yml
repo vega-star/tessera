@@ -3,7 +3,7 @@ description: >
   Required before any SonarQube scan on a given job. Ensures the local SonarQube
   container is running (starting it if needed), waits until healthy, and installs
   sonar-scanner on the runner. Connection config is read from the SONAR_HOST_URL
-  and SONAR_SCANNER_VERSION environment variables (set from secrets).
+  and SONAR_SCANNER_VERSION environment variables (set from env).
 
 inputs:
   project-key:

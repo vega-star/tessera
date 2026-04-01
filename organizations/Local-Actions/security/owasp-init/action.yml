@@ -1,0 +1,25 @@
+name: OWASP ZAP Init
+description: >  
+  Required before any OWASP ZAP scan on a given job. Verifies that the ZAP
+  service container is reachable at http://zap:8090.
+
+runs:
+  using: composite
+  steps:
+    - name: Check ZAP service availability
+      shell: bash
+      run: |
+        MAX_RETRIES=30
+        RETRY=0
+        while [ $RETRY -lt $MAX_RETRIES ]; do
+          if curl -s -f http://zap:8090/api/core/version 2>&1 | grep -q version; then
+            echo "OWASP ZAP service is available."
+            curl -s http://zap:8090/api/core/version
+            exit 0
+          fi
+          RETRY=$((RETRY + 1))
+          echo "Waiting for ZAP service (attempt $RETRY/$MAX_RETRIES)..."
+          sleep 2
+        done
+        echo "Error: OWASP ZAP service at http://zap:8090 is not reachable after $MAX_RETRIES attempts."
+        exit 1

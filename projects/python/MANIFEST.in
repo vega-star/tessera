@@ -1,0 +1,4 @@
+# MANIFEST.in for panoptes-python sample project
+include README.md
+include pyproject.toml
+recursive-include src *

@@ -5,7 +5,7 @@
 #   runner     — Act runner image (build-only, excluded from default `up`)
 #
 # Quick reference:
-#   docker compose build              # build both images
+#   docker compose build              # build all images
 #   docker compose up -d sonarqube    # start SonarQube in the background
 #   docker compose logs -f sonarqube  # tail SonarQube logs
 #   docker compose down               # stop and remove containers
@@ -57,10 +57,28 @@ services:
     networks:
       - local
 
+  # ── OWASP ZAP DAST Daemon ───────────────────────────────────────────────────
+  # Provides a local OWASP ZAP instance in daemon mode for DAST scanning. The
+  # ZAP baseline scan action connects to this service to perform security tests.
+  zap:
+    build:
+      context: .
+      dockerfile: images/owasp-zap/Dockerfile
+    image: panoptes/zap-stable:latest
+    container_name: zap
+    ports:
+      - "8090:8090"
+    volumes:
+      - zap_reports:/zap/wrk
+    networks:
+      - local
+    restart: unless-stopped
+
 volumes:
   sonarqube_data:
   sonarqube_extensions:
   sonarqube_logs:
+  zap_reports:
 
 networks:
   # Shared bridge network used by act runners (--network local in .actrc) and

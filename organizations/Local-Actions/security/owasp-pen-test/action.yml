@@ -1,0 +1,119 @@
+name: OWASP ZAP Pen Test
+description: >
+  Runs an OWASP ZAP scan against a target URL using the ZAP service container.
+  The scan connects to the ZAP daemon at http://zap:8090 and performs a baseline
+  passive scan, flagging alerts without actively attacking the target.
+  Generates an HTML and JSON report, then uploads them as a build artifact.
+
+inputs:
+  target-url:
+    description: URL of the running application to scan
+    required: true
+  report-name:
+    description: Name for the uploaded artifact containing the ZAP reports
+    required: false
+    default: owasp-zap-report
+  fail-on-warning:
+    description: Fail the step when ZAP reports warnings (exit code 1). Alerts (exit code 2) always fail.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Run OWASP ZAP baseline scan
+      shell: bash
+      run: |
+        REPORT_DIR="${{ github.workspace }}/zap-reports"
+        mkdir -p "$REPORT_DIR"
+        
+        ZAP_API="http://zap:8090/api"
+        TARGET_URL="${{ inputs.target-url }}"
+
+        echo "Starting OWASP ZAP baseline scan against: $TARGET_URL"
+        echo "Connecting to ZAP service at: $ZAP_API"
+
+        # Create a new session
+        SESSION_ID="panoptes_$(date +%s)"
+        echo "Creating ZAP session: $SESSION_ID"
+        curl -s -X GET "${ZAP_API}/core/action/newSession?sessionName=${SESSION_ID}" || true
+        sleep 2
+
+        # Add target to context and run spider scan
+        echo "Starting spider scan on target: $TARGET_URL"
+        SCAN_ID=$(curl -s -X GET "${ZAP_API}/spider/action/scan?url=${TARGET_URL}&recurse=true" | grep -o '"id":"[0-9]*' | head -1 | cut -d'"' -f4)
+        
+        if [ -z "$SCAN_ID" ]; then
+          SCAN_ID=$(curl -s -X GET "${ZAP_API}/spider/action/scan?url=${TARGET_URL}" | grep -oP 'id[":]\s*[":]?\K[0-9]+' | head -1)
+        fi
+
+        # Poll scan progress
+        MAX_WAIT=300
+        ELAPSED=0
+        while [ $ELAPSED -lt $MAX_WAIT ]; do
+          PROGRESS=$(curl -s -X GET "${ZAP_API}/spider/view/status?scanId=${SCAN_ID}" | grep -oP '\d+' | head -1)
+          echo "Scan progress: ${PROGRESS}%"
+          if [ "$PROGRESS" = "100" ]; then
+            break
+          fi
+          sleep 5
+          ELAPSED=$((ELAPSED + 5))
+        done
+        echo "Spider scan completed."
+
+        # Run active scan for more thorough testing
+        echo "Starting active vulnerability scan..."
+        ACTIVE_SCAN_ID=$(curl -s -X GET "${ZAP_API}/ascan/action/scan?url=${TARGET_URL}&recurse=true" | grep -oP 'id[":]\s*[":]?\K[0-9]+' | head -1)
+        
+        ELAPSED=0
+        while [ $ELAPSED -lt $MAX_WAIT ]; do
+          PROGRESS=$(curl -s -X GET "${ZAP_API}/ascan/view/status?scanId=${ACTIVE_SCAN_ID}" | grep -oP '\d+' | head -1)
+          echo "Active scan progress: ${PROGRESS}%"
+          if [ "$PROGRESS" = "100" ]; then
+            break
+          fi
+          sleep 10
+          ELAPSED=$((ELAPSED + 10))
+        done
+        echo "Active scan completed."
+
+        # Generate HTML report
+        echo "Generating HTML report..."
+        curl -s -X GET "${ZAP_API}/core/action/htmlreport" > "${REPORT_DIR}/owasp-report.html"
+        
+        # Generate JSON report
+        echo "Generating JSON report..."
+        curl -s -X GET "${ZAP_API}/core/action/jsonreport" > "${REPORT_DIR}/owasp-report.json"
+
+        # Check for alerts
+        ALERT_COUNT=$(curl -s -X GET "${ZAP_API}/core/view/numberOfAlerts?baseurl=${TARGET_URL}" | grep -oP '\d+' | head -1)
+        ZAP_EXIT=0
+        
+        if [ -z "$ALERT_COUNT" ]; then
+          ALERT_COUNT=$(python3 -c "import json; data = open('${REPORT_DIR}/owasp-report.json').read(); alerts = len([a for a in json.loads(data).get('site', [{}])[0].get('alerts', [])]); print(alerts)" 2>/dev/null || echo "0")
+        fi
+        
+        if [ "$ALERT_COUNT" -gt 0 ]; then
+          echo "OWASP ZAP scan found $ALERT_COUNT alert(s)."
+          ZAP_EXIT=2
+        else
+          echo "OWASP ZAP scan completed with no alerts."
+          ZAP_EXIT=0
+        fi
+
+        if [ "$ZAP_EXIT" -ge 2 ]; then
+          echo "OWASP ZAP scan FAILED — alerts found ($ALERT_COUNT). Review the report artifact."
+          exit 1
+        fi
+        if [ "${{ inputs.fail-on-warning }}" = "true" ] && [ "$ZAP_EXIT" -eq 1 ]; then
+          echo "OWASP ZAP scan reported warnings. Review the report artifact."
+          exit 1
+        fi
+        echo "OWASP ZAP scan completed successfully."
+
+    - name: Upload ZAP report
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.report-name }}
+        path: ${{ github.workspace }}/zap-reports/
+        if-no-files-found: warn

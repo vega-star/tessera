@@ -10,6 +10,9 @@ inputs:
   sonar-token:
     description: Authentication token for the SonarQube instance (pass as a secret)
     required: true
+  project-dir:
+    description: Path to the project directory to scan (relative to the workspace root)
+    required: true
   project-key:
     description: SonarQube project key (unique identifier for this project)
     required: true
@@ -34,6 +37,7 @@ runs:
   steps:
     - name: Run sonar-scanner
       shell: bash
+      working-directory: ${{ inputs.project-dir }}
       run: |
         EXTRA_ARGS=""
         if [ -n "${{ inputs.coverage-report }}" ]; then
@@ -53,6 +57,7 @@ runs:
 
     - name: Wait for CE task to complete
       shell: bash
+      working-directory: ${{ inputs.project-dir }}
       run: |
         HOST="${{ inputs.sonar-host-url }}"
         TOKEN="${{ inputs.sonar-token }}"
@@ -86,6 +91,7 @@ runs:
 
     - name: Enforce Quality Gate
       shell: bash
+      working-directory: ${{ inputs.project-dir }}
       run: |
         HOST="${{ inputs.sonar-host-url }}"
         TOKEN="${{ inputs.sonar-token }}"

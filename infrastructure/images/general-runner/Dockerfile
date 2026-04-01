@@ -4,6 +4,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0-jammy
 
 ENV SONAR_SCANNER_VERSION=6.2.1.4610
+ENV ZAP_VERSION=2.17.0
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Keep the image small while providing tools required by common GitHub Actions.
@@ -36,5 +37,15 @@ RUN curl -fsSL https://nodejs.org/dist/v20.19.0/node-v20.19.0-linux-x64.tar.xz \
 RUN curl -sSL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_SCANNER_VERSION}-linux-x64.zip" -o /tmp/sonar-scanner.zip \
     && unzip -q /tmp/sonar-scanner.zip -d /opt \
     && ln -s "/opt/sonar-scanner-${SONAR_SCANNER_VERSION}-linux-x64/bin/sonar-scanner" /usr/local/bin/sonar-scanner
+
+# Install OWASP ZAP for baseline pen-testing.
+RUN curl -sSL --location \
+        "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/ZAP_${ZAP_VERSION}_Linux.tar.gz" \
+        -o /tmp/zap.tar.gz \
+    && mkdir -p /opt/zaproxy \
+    && tar -xzf /tmp/zap.tar.gz -C /opt/zaproxy --strip-components=1 \
+    && ln -s /opt/zaproxy/zap-baseline.py /usr/local/bin/zap-baseline.py \
+    && ln -s /opt/zaproxy/zap.sh /usr/local/bin/zap.sh \
+    && rm /tmp/zap.tar.gz
 
 CMD ["bash"]
