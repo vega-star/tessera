@@ -2,45 +2,32 @@ name: SonarQube Init
 description: >
   Required before any SonarQube scan on a given job. Ensures the local SonarQube
   container is running (starting it if needed), waits until healthy, and installs
-  sonar-scanner on the runner. Connection config is read from
-  infrastructure/references/sonarqube.yml.
+  sonar-scanner on the runner. Connection config is read from the SONAR_HOST_URL
+  and SONAR_SCANNER_VERSION environment variables (set from secrets).
 
 inputs:
-  sonar-token:
-    description: Authentication token for the SonarQube instance (pass as a secret)
+  project-key:
+    description: SonarQube project key — the project is created if it does not exist
+    required: true
+  project-name:
+    description: Human-readable project name shown in SonarQube
     required: true
 
 outputs:
   sonar-host-url:
     description: URL of the running SonarQube server
-    value: ${{ steps.read-ref.outputs.host_url }}
+    value: ${{ env.SONAR_HOST_URL }}
   scanner-version:
     description: sonar-scanner version in use
-    value: ${{ steps.read-ref.outputs.scanner_version }}
+    value: ${{ env.SONAR_SCANNER_VERSION }}
 
 runs:
   using: composite
   steps:
-    - name: Read SonarQube reference
-      id: read-ref
-      shell: bash
-      run: |
-        REF="${{ github.workspace }}/infrastructure/references/sonarqube.yml"
-        if [ ! -f "$REF" ]; then
-          echo "Reference file not found: $REF"
-          exit 1
-        fi
-        HOST_URL=$(grep '^host_url:' "$REF" | awk '{print $2}')
-        IMAGE=$(grep '^image:' "$REF" | awk '{print $2}')
-        SCANNER_VERSION=$(grep '^scanner_version:' "$REF" | tr -d '"' | awk '{print $2}')
-        echo "host_url=$HOST_URL"               >> "$GITHUB_OUTPUT"
-        echo "image=$IMAGE"                     >> "$GITHUB_OUTPUT"
-        echo "scanner_version=$SCANNER_VERSION" >> "$GITHUB_OUTPUT"
-
     - name: Wait for SonarQube to be healthy
       shell: bash
       run: |
-        HOST="${{ steps.read-ref.outputs.host_url }}"
+        HOST="${SONAR_HOST_URL}"
         echo "Waiting for SonarQube at $HOST ..."
         for i in $(seq 1 24); do
           STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
@@ -60,4 +47,43 @@ runs:
       shell: bash
       run: |
         sonar-scanner --version
+
+    - name: Ensure SonarQube project exists
+      shell: bash
+      run: |
+        HOST="${SONAR_HOST_URL}"
+        TOKEN="${SONAR_TOKEN}"
+        PROJECT_KEY="${{ inputs.project-key }}"
+        PROJECT_NAME="${{ inputs.project-name }}"
+
+        SEARCH_RESPONSE=$(curl -s -w "\n%{http_code}" -u "$TOKEN:" \
+          "$HOST/api/projects/search?projects=$PROJECT_KEY")
+        SEARCH_HTTP=$(echo "$SEARCH_RESPONSE" | tail -1)
+        SEARCH_BODY=$(echo "$SEARCH_RESPONSE" | head -n -1)
+        echo "projects/search HTTP $SEARCH_HTTP: $SEARCH_BODY"
+
+        if [ "$SEARCH_HTTP" != "200" ]; then
+          echo "Failed to query projects (HTTP $SEARCH_HTTP). Check token permissions."
+          exit 1
+        fi
+
+        TOTAL=$(echo "$SEARCH_BODY" | grep -o '"total":[0-9]*' | grep -o '[0-9]*')
+
+        if [ "${TOTAL:-0}" -eq 0 ]; then
+          echo "Project '$PROJECT_KEY' not found — creating..."
+          CREATE_RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -X POST -u "$TOKEN:" \
+            "$HOST/api/projects/create" \
+            -d "project=${PROJECT_KEY}&name=${PROJECT_NAME}&visibility=public")
+          CREATE_HTTP=$(echo "$CREATE_RESPONSE" | tail -1)
+          CREATE_BODY=$(echo "$CREATE_RESPONSE" | head -n -1)
+          echo "projects/create HTTP $CREATE_HTTP: $CREATE_BODY"
+          if [ "$CREATE_HTTP" != "200" ]; then
+            echo "Failed to create project (HTTP $CREATE_HTTP)."
+            exit 1
+          fi
+          echo "Project '$PROJECT_KEY' created."
+        else
+          echo "Project '$PROJECT_KEY' already exists — skipping creation."
+        fi
 

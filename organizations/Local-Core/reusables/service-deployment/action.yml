@@ -20,7 +20,7 @@ on:
       security_scan:
         required: false
         type: boolean
-        default: false
+        default: true
       dotnet_project_path:
         required: false
         type: string
@@ -30,13 +30,21 @@ on:
         type: string
         default: tests/Panoptes.Tests/Panoptes.Tests.csproj
     secrets:
-      sonar-token:
-        description: SonarQube authentication token (required when security_scan is true)
+      sonar_token:
+        description: SonarQube API token (required when sonar_scan is true)
+        required: false
+      snyk_token:
+        description: Snyk API token (required when security_scan is true)
         required: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.sonar_token }}
+      SONAR_HOST_URL: ${{ secrets.sonar_host_url }}
+      SONAR_SCANNER_VERSION: ${{ secrets.sonar_scanner_version }}
+      SNYK_TOKEN: ${{ secrets.snyk_token }}
     defaults:
       run:
         shell: bash
@@ -61,6 +69,40 @@ jobs:
           language: ${{ inputs.language }}
           language_version: ${{ inputs.language_version }}
 
+      - name: Snyk Init
+        if: inputs.security_scan == true
+        uses: ./organizations/Local-Actions/security/snyk-init
+      
+      - name: Snyk SAST
+        if: inputs.security_scan == true
+        uses: ./organizations/Local-Actions/security/snyk-sast
+        with:
+          test_command: snyk test --all-projects --severity-threshold=high
+
+      - name: Derive project key
+        id: project-key
+        shell: bash
+        run: echo "key=$(basename '${{ inputs.project_dir }}')" >> "$GITHUB_OUTPUT"
+
+      - name: SonarQube Init
+        id: sonar-init
+        if: inputs.sonar_scan == true
+        uses: ./organizations/Local-Actions/security/sonarqube-init
+        with:
+          project-key: ${{ steps.project-key.outputs.key }}
+          project-name: ${{ steps.project-key.outputs.key }}
+
+      - name: SonarQube Quality Gate
+        id: sonar-quality-gate
+        if: inputs.sonar_scan == true
+        uses: ./organizations/Local-Actions/security/sonarqube-ql
+        with:
+          sonar-host-url: ${{ steps.sonar-init.outputs.sonar-host-url }}
+          sonar-token: ${{ secrets.sonar_token }}
+          project-key: ${{ steps.project-key.outputs.key }}
+          project-name: ${{ steps.project-key.outputs.key }}
+          sources: ${{ inputs.project_dir }}/src
+      
       - name: Modular Build
         id: modular-build
         uses: ./organizations/Local-Core/reusables/modular-service-build
@@ -69,31 +111,6 @@ jobs:
           project_dir: ${{ inputs.project_dir }}
           dotnet_project_path: ${{ inputs.dotnet_project_path }}
           dotnet_test_project_path: ${{ inputs.dotnet_test_project_path }}
-      
-      - name: Snyk Init
-        if: inputs.security_scan == 'true'
-        uses: ./organizations/Local-Actions/security/snyk-init
-      
-      - name: Snyk SAST
-        if: inputs.security_scan == 'true'
-        uses: ./organizations/Local-Actions/security/snyk-sast
-        with:
-          test_command: snyk test --all-projects --severity-threshold=high
-
-      - name: SonarQube Init
-        id: sonar-init
-        uses: ./organizations/Local-Actions/security/sonarqube-init
-        with:
-          sonar-token: ${{ secrets.sonar-token }}
-
-      - name: SonarQube Quality Gate
-        uses: ./organizations/Local-Actions/security/sonarqube-ql
-        with:
-          sonar-host-url: ${{ steps.sonar-core.outputs.sonar-host-url }}
-          sonar-token: ${{ secrets.sonar-token }}
-          project-key: ${{ inputs.language }}-${{ inputs.project_dir }}
-          project-name: ${{ inputs.project_dir }}
-          sources: ${{ inputs.project_dir }}/src
 
   deploy:
     needs: build

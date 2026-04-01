@@ -5,6 +5,7 @@ runs:
   using: composite
   steps:
     - name: Snyk Check
+      shell: bash
       run: |
         if ! command -v snyk &> /dev/null; then
           echo "Snyk CLI not found. Please install it to use this action."
@@ -12,5 +13,5 @@ runs:
         fi
 
     - name: Initialize Snyk CLI
-      run: |
-        snyk auth
+      shell: bash
+      run: snyk auth "${SNYK_TOKEN}"

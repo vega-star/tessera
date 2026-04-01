@@ -21,3 +21,4 @@ jobs:
       language: java
       language_version: "21"
       project_dir: projects/java
+    secrets: inherit

@@ -13,6 +13,8 @@ jobs:
           - language: dotnet
             language_version: "8.0.x"
             project_dir: projects/dotnet
+            dotnet_project_path: src/Panoptes/Panoptes.csproj
+            dotnet_test_project_path: tests/Panoptes.Tests/Panoptes.Tests.csproj
           - language: python
             language_version: "3.12"
             project_dir: projects/python
@@ -24,3 +26,4 @@ jobs:
       language: ${{ matrix.language }}
       language_version: ${{ matrix.language_version }}
       project_dir: ${{ matrix.project_dir }}
+    secrets: inherit

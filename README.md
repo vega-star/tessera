@@ -2,6 +2,8 @@
 
 Panoptes is a project intended to develop, test, and validate GitHub Actions **fully locally** using [Act from Nektos](https://github.com/nektos/act) coupled with Terraform, custom images, and more.
 
+The goal of this framework is to enable rapid development and testing of GitHub Actions in a local environment before applying them to a live enterprise environment, which reduces the risk of introducing errors or disruptions on a secure production system when the environment is provided.
+
 The repository is structured as a monorepo with multiple sample projects in different languages, all sharing a common CI pipeline defined via reusable GitHub Actions and workflows.
 
 The infrastructure for testing the actions runs locally using Terraform and minikube.

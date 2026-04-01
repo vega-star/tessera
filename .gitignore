@@ -1,3 +1,9 @@
+# Security
+*credentials/
+credentials/
+*.env
+*.env.*
+
 # General
 .outputs/
 outputs/

@@ -44,6 +44,39 @@ runs:
           -Dsonar.sources="${{ inputs.sources }}" \
           $EXTRA_ARGS
 
+    - name: Wait for CE task to complete
+      shell: bash
+      run: |
+        HOST="${{ inputs.sonar-host-url }}"
+        TOKEN="${{ inputs.sonar-token }}"
+
+        REPORT_FILE=".scannerwork/report-task.txt"
+        if [ ! -f "$REPORT_FILE" ]; then
+          echo "report-task.txt not found — cannot poll CE task."
+          exit 1
+        fi
+
+        TASK_ID=$(grep '^ceTaskId=' "$REPORT_FILE" | cut -d'=' -f2)
+        if [ -z "$TASK_ID" ]; then
+          echo "ceTaskId not found in report-task.txt."
+          exit 1
+        fi
+
+        echo "Polling CE task: $TASK_ID"
+        for i in $(seq 1 30); do
+          TASK_STATUS=$(curl -s -u "$TOKEN:" \
+            "$HOST/api/ce/task?id=$TASK_ID" \
+            | grep -o '"status":"[^"]*"' | head -1 | awk -F'"' '{print $4}')
+          echo "Attempt $i/30 — CE task status: $TASK_STATUS"
+          case "$TASK_STATUS" in
+            SUCCESS) echo "CE task completed."; exit 0 ;;
+            FAILED|CANCELLED) echo "CE task $TASK_STATUS."; exit 1 ;;
+          esac
+          sleep 5
+        done
+        echo "CE task did not complete in time."
+        exit 1
+
     - name: Enforce Quality Gate
       shell: bash
       run: |
@@ -52,9 +85,8 @@ runs:
         PROJECT="${{ inputs.project-key }}"
 
         echo "Checking Quality Gate for project: $PROJECT"
-        STATUS=$(curl -s \
+        STATUS=$(curl -s -u "$TOKEN:" \
           "$HOST/api/qualitygates/project_status?projectKey=$PROJECT" \
-          -u "$TOKEN:" \
           | grep -o '"status":"[^"]*"' | head -1 | awk -F'"' '{print $4}')
 
         echo "Quality Gate status: $STATUS"
