@@ -1,5 +1,6 @@
 --pull=false
 --secret-file=./.credentials/secrets.env
+--var-file=./infrastructure/vars.env
 -P ubuntu-latest=panoptes/general-runner:1.0
 
 # Specify the network for act to use, matching the `local` network defined in docker-compose.yml.
