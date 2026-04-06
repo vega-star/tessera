@@ -1,7 +1,15 @@
 name: OWASP ZAP Init
-description: >  
-  Required before any OWASP ZAP scan on a given job. Verifies that the ZAP
-  service container is reachable at http://zap:8090.
+description: Required before any OWASP ZAP scan on a given job. Verifies that the ZAP service container is reachable at the specified URL.
+
+inputs:
+  zap_api_url:
+    description: 'The URL where the OWASP ZAP service is expected to be available (e.g., http://zap:8090).'
+    required: false
+    default: "http://localhost:8090"
+  zap_api_key:
+    description: 'API key for the ZAP service (set in the ZAP Dockerfile).'
+    required: false
+    default: "zaplocal"
 
 runs:
   using: composite
@@ -12,14 +20,14 @@ runs:
         MAX_RETRIES=30
         RETRY=0
         while [ $RETRY -lt $MAX_RETRIES ]; do
-          if curl -s -f http://zap:8090/api/core/version 2>&1 | grep -q version; then
+          if curl -s -f "${{ inputs.zap_api_url }}/JSON/core/view/version/?apikey=${{ inputs.zap_api_key }}" 2>&1 | grep -q version; then
             echo "OWASP ZAP service is available."
-            curl -s http://zap:8090/api/core/version
+            curl -s "${{ inputs.zap_api_url }}/JSON/core/view/version/?apikey=${{ inputs.zap_api_key }}"
             exit 0
           fi
           RETRY=$((RETRY + 1))
-          echo "Waiting for ZAP service (attempt $RETRY/$MAX_RETRIES)..."
-          sleep 2
+          echo "Waiting for ZAP service at ${{ inputs.zap_api_url }} (attempt $RETRY/$MAX_RETRIES)..."
+          sleep 3
         done
-        echo "Error: OWASP ZAP service at http://zap:8090 is not reachable after $MAX_RETRIES attempts."
+        echo "Error: OWASP ZAP service at ${{ inputs.zap_api_url }} is not reachable after $MAX_RETRIES attempts."
         exit 1

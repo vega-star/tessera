@@ -13,11 +13,12 @@ on:
       project_dir:
         required: true
         type: string
+        default: .
       sonar_scan:
         required: false
         type: boolean
         default: true
-      security_scan:
+      snyk_scan:
         required: false
         type: boolean
         default: true
@@ -33,20 +34,12 @@ on:
         required: false
         type: boolean
         default: true
-      owasp_target_url:
-        required: false
-        type: string
-        default: ""
-      sonar_host_url:
-        required: false
-        type: string
-        default: "http://localhost:9000"
     secrets:
       sonar_token:
         description: SonarQube API token (required when sonar_scan is true)
         required: false
       snyk_token:
-        description: Snyk API token (required when security_scan is true)
+        description: Snyk API token (required when snyk_scan is true)
         required: false
 
 jobs:
@@ -55,13 +48,13 @@ jobs:
     env:
       SONAR_TOKEN: ${{ secrets.sonar_token }}
       SNYK_TOKEN: ${{ secrets.snyk_token }}
-      SONAR_HOST_URL: ${{ inputs.sonar_host_url }}
     defaults:
       run:
         shell: bash
         working-directory: ${{ inputs.project_dir }}
     outputs:
       artifact-name: ${{ steps.modular-build.outputs.artifact-name }}
+      project-key: ${{ steps.project_key.outputs.key }}
 
     steps:
       - name: Checkout
@@ -71,6 +64,25 @@ jobs:
           sparse-checkout: ${{ inputs.project_dir }}
           sparse-checkout-cone-mode: true
 
+      - name: Derive project key
+        id: project_key
+        shell: bash
+        run: |
+          KEY="$(basename '${{ inputs.project_dir }}')"
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          echo "Derived project key: $KEY"
+          if [ -z "$KEY" ]; then
+            echo "Error: Derived project key is empty. Check the project_dir input."
+            exit 1
+          fi
+
+      - name: Validate environment
+        shell: bash
+        run: |
+          echo "Validating environment variables..."
+          echo "SonarQube URL: ${{ env.SONAR_HOST_URL }}:${{ env.SONAR_HOST_PORT }}"
+          echo "OWASP Host URL: ${{ env.ZAP_API_URL }}:${{ env.ZAP_API_PORT }}"
+      
       - name: Modular Setup
         uses: ./organizations/Local-Core/reusables/modular-service-setup
         with:
@@ -86,13 +98,8 @@ jobs:
           dotnet_project_path: ${{ inputs.dotnet_project_path }}
           dotnet_test_project_path: ${{ inputs.dotnet_test_project_path }}
 
-      - name: Derive project key
-        id: project-key
-        shell: bash
-        run: echo "key=$(basename '${{ inputs.project_dir }}')" >> "$GITHUB_OUTPUT"
-
       - name: Derive Java binaries path
-        id: java-binaries
+        id: java_binaries
         shell: bash
         run: |
           if [ "${{ inputs.language }}" = "java" ]; then
@@ -102,67 +109,86 @@ jobs:
           fi
 
       - name: Snyk Init
-        if: inputs.security_scan == true
+        if: inputs.snyk_scan == true
         uses: ./organizations/Local-Actions/security/snyk-init
       
       - name: Snyk SAST
-        if: inputs.security_scan == true
+        if: inputs.snyk_scan == true
         uses: ./organizations/Local-Actions/security/snyk-sast
         with:
-          project-dir: ${{ inputs.project_dir }}
+          project_dir: ${{ inputs.project_dir }}
 
       - name: SonarQube Init
-        id: sonar-init
+        id: sonar_init
         if: inputs.sonar_scan == true
         uses: ./organizations/Local-Actions/security/sonarqube-init
         with:
-          sonar-host-url: ${{ inputs.SONAR_HOST_URL }}
-          sonar-token: ${{ secrets.SONAR_TOKEN }}
-          project-key: ${{ steps.project-key.outputs.key }}
-          project-name: ${{ steps.project-key.outputs.key }}
+          sonar_host_url: ${{ env.SONAR_HOST_URL }}:${{ env.SONAR_HOST_PORT }}
+          sonar_token: ${{ secrets.sonar_token }}
+          project_key: ${{ steps.project_key.outputs.key }}
+          project_name: ${{ steps.project_key.outputs.key }}
 
       - name: SonarQube Quality Gate
-        id: sonar-quality-gate
+        id: sonar_quality_gate
         if: inputs.sonar_scan == true
         uses: ./organizations/Local-Actions/security/sonarqube-ql
         with:
-          sonar-host-url: ${{ inputs.SONAR_HOST_URL }}
-          sonar-token: ${{ secrets.SONAR_TOKEN }}
-          project-dir: ${{ inputs.project_dir }}
-          project-key: ${{ steps.project-key.outputs.key }}
-          project-name: ${{ steps.project-key.outputs.key }}
+          sonar_host_url: ${{ env.SONAR_HOST_URL }}:${{ env.SONAR_HOST_PORT }}
+          sonar_token: ${{ secrets.sonar_token }}
+          project_dir: ${{ inputs.project_dir }}
+          project_key: ${{ steps.project_key.outputs.key }}
+          project_name: ${{ steps.project_key.outputs.key }}
           sources: src/
-          java-binaries: ${{ steps.java-binaries.outputs.path }}
+          java_binaries: ${{ steps.java_binaries.outputs.path }}
+
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      app-url: ${{ steps.serve.outputs.app_url }}
     steps:
+      - name: Checkout workflows
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: organizations
+          sparse-checkout-cone-mode: true
+
       - name: Download artifact
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.build.outputs.artifact-name }}
           path: artifact/
 
-      - name: Deploy to Local Environment
-        run: echo "Deploying ${{ needs.build.outputs.artifact-name }} to local environment..."
-
-  pentest:
-    needs: deploy
-    if: inputs.owasp_scan == true
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.build.outputs.artifact-name }}
-          path: artifact/
+      - name: Serve application
+        id: serve
+        run: |
+          python3 -m http.server 8080 --directory artifact/ &>/dev/null &
+          APP_IP=$(hostname -I | awk '{print $1}')
+          for i in $(seq 1 10); do
+            curl -sf http://localhost:8080 > /dev/null && break || sleep 1
+          done
+          URL="http://$APP_IP:8080"
+          echo "Application is being served at $URL"
+          echo "app_url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: OWASP ZAP Init
-        uses: ./organizations/Local-Actions/security/owasp-init/action.yml
+        if: inputs.owasp_scan == true
+        uses: ./organizations/Local-Actions/security/owasp-init
+        with:
+          zap_api_url: ${{ env.ZAP_API_URL }}:${{ env.ZAP_API_PORT }}
+          zap_api_key: ${{ secrets.ZAP_API_KEY }}
 
       - name: OWASP ZAP Pen Test
-        uses: ./organizations/Local-Actions/security/owasp-pen-test/action.yml
+        if: inputs.owasp_scan == true
+        uses: ./organizations/Local-Actions/security/owasp-pen-test
         with:
-          target-url: ${{ inputs.owasp_target_url }}
-          report-name: owasp-zap-report-${{ inputs.project_dir }}
+          zap_api_url: ${{ env.ZAP_API_URL }}:${{ env.ZAP_API_PORT }}
+          zap_api_key: ${{ secrets.ZAP_API_KEY }}
+          target_url: ${{ steps.serve.outputs.app_url }}
+          report_name: zap-report-${{ needs.build.outputs.project_key }}
+
+      - name: Stop application server
+        if: always()
+        run: pkill -f 'http.server 8080' || true

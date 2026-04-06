@@ -4,30 +4,30 @@ description: >
   Must be preceded by sonarqube-core on the same job.
 
 inputs:
-  sonar-host-url:
+  sonar_host_url:
     description: SonarQube server URL (use the output of sonarqube-core)
     required: true
-  sonar-token:
+  sonar_token:
     description: Authentication token for the SonarQube instance (pass as a secret)
     required: true
-  project-dir:
+  project_dir:
     description: Path to the project directory to scan (relative to the workspace root)
     required: true
-  project-key:
+  project_key:
     description: SonarQube project key (unique identifier for this project)
     required: true
-  project-name:
+  project_name:
     description: Human-readable project name shown in SonarQube
     required: true
   sources:
     description: Comma-separated list of source directories to scan
     required: false
     default: src
-  coverage-report:
+  coverage_report:
     description: Path to an XML coverage report to import (optional)
     required: false
     default: ""
-  java-binaries:
+  java_binaries:
     description: Path to compiled Java classes (required for Java projects, e.g. target/classes)
     required: false
     default: ""
@@ -37,30 +37,30 @@ runs:
   steps:
     - name: Run sonar-scanner
       shell: bash
-      working-directory: ${{ inputs.project-dir }}
+      working-directory: ${{ inputs.project_dir }}
       run: |
         EXTRA_ARGS=""
-        if [ -n "${{ inputs.coverage-report }}" ]; then
-          EXTRA_ARGS="$EXTRA_ARGS -Dsonar.coverage.jacoco.xmlReportPaths=${{ inputs.coverage-report }}"
+        if [ -n "${{ inputs.coverage_report }}" ]; then
+          EXTRA_ARGS="$EXTRA_ARGS -Dsonar.coverage.jacoco.xmlReportPaths=${{ inputs.coverage_report }}"
         fi
-        if [ -n "${{ inputs.java-binaries }}" ]; then
-          EXTRA_ARGS="$EXTRA_ARGS -Dsonar.java.binaries=${{ inputs.java-binaries }}"
+        if [ -n "${{ inputs.java_binaries }}" ]; then
+          EXTRA_ARGS="$EXTRA_ARGS -Dsonar.java.binaries=${{ inputs.java_binaries }}"
         fi
 
         sonar-scanner \
-          -Dsonar.host.url="${{ inputs.sonar-host-url }}" \
-          -Dsonar.token="${{ inputs.sonar-token }}" \
-          -Dsonar.projectKey="${{ inputs.project-key }}" \
-          -Dsonar.projectName="${{ inputs.project-name }}" \
+          -Dsonar.host.url="${{ inputs.sonar_host_url }}" \
+          -Dsonar.token="${{ inputs.sonar_token }}" \
+          -Dsonar.projectKey="${{ inputs.project_key }}" \
+          -Dsonar.projectName="${{ inputs.project_name }}" \
           -Dsonar.sources="${{ inputs.sources }}" \
           $EXTRA_ARGS
 
     - name: Wait for CE task to complete
       shell: bash
-      working-directory: ${{ inputs.project-dir }}
+      working-directory: ${{ inputs.project_dir }}
       run: |
-        HOST="${{ inputs.sonar-host-url }}"
-        TOKEN="${{ inputs.sonar-token }}"
+        HOST="${{ inputs.sonar_host_url }}"
+        TOKEN="${{ inputs.sonar_token }}"
 
         REPORT_FILE=".scannerwork/report-task.txt"
         if [ ! -f "$REPORT_FILE" ]; then
@@ -91,11 +91,11 @@ runs:
 
     - name: Enforce Quality Gate
       shell: bash
-      working-directory: ${{ inputs.project-dir }}
+      working-directory: ${{ inputs.project_dir }}
       run: |
-        HOST="${{ inputs.sonar-host-url }}"
-        TOKEN="${{ inputs.sonar-token }}"
-        PROJECT="${{ inputs.project-key }}"
+        HOST="${{ inputs.sonar_host_url }}"
+        TOKEN="${{ inputs.sonar_token }}"
+        PROJECT="${{ inputs.project_key }}"
 
         echo "Checking Quality Gate for project: $PROJECT"
         STATUS=$(curl -s -u "$TOKEN:" \

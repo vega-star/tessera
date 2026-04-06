@@ -8,7 +8,7 @@ inputs:
     description: Whether to enable Snyk Code static analysis (in addition to Snyk SCA)
     required: false
     default: false
-  project-dir:
+  project_dir:
     description: Path to the project directory to scan (relative to the workspace root)
     required: true
 
@@ -17,11 +17,11 @@ runs:
   steps:
     - name: Run Snyk SAST tests
       shell: bash
-      working-directory: ${{ inputs.project-dir }}
+      working-directory: ${{ inputs.project_dir }}
       run: snyk test --all-projects --severity-threshold=high --skip-unresolved
 
     - name: Run Snyk Code analysis
       if: inputs.snyk-code-active == 'true'
       shell: bash
-      working-directory: ${{ inputs.project-dir }}
+      working-directory: ${{ inputs.project_dir }}
       run: snyk code test --severity-threshold=high 

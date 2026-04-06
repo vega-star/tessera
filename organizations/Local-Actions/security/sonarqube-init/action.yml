@@ -12,16 +12,16 @@ inputs:
   sonar_host_url:
     description: URL of the SonarQube server to connect to (e.g. http://localhost:9000)
     required: true
-  project-key:
+  project_key:
     description: SonarQube project key — the project is created if it does not exist
     required: true
-  project-name:
+  project_name:
     description: Human-readable project name shown in SonarQube
     required: true
 
 outputs:
-  scanner-version:
-    description: sonar-scanner version in use
+  scanner_version:
+    description: sonar_scanner version in use
     value: ${{ env.SONAR_SCANNER_VERSION }}
 
 runs:
@@ -58,7 +58,8 @@ runs:
     - name: Check sonar-scanner
       shell: bash
       run: |
-        echo sonar-scanner --version >> $GITHUB_OUTPUT
+        SCANNER_VERSION="$(sonar-scanner --version | head -n 1 | sed 's/[[:space:]]\+$//')"
+        echo "scanner_version=$SCANNER_VERSION" >> "$GITHUB_OUTPUT"
 
     - name: Ensure SonarQube project exists
       shell: bash
@@ -66,8 +67,9 @@ runs:
         HOST="${{ inputs.sonar_host_url }}"
         TOKEN="${{ inputs.sonar_token }}"
         
-        PROJECT_KEY="${{ inputs.project-key }}"
-        PROJECT_NAME="${{ inputs.project-name }}"
+        PROJECT_KEY="${{ inputs.project_key }}"
+        PROJECT_NAME="${{ inputs.project_name }}"
+        echo "Ensuring SonarQube project exists: $PROJECT_KEY ($PROJECT_NAME)"
 
         SEARCH_RESPONSE=$(curl -s -w "\n%{http_code}" -u "$TOKEN:" \
           "$HOST/api/projects/search?projects=$PROJECT_KEY")

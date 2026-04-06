@@ -82,5 +82,8 @@ volumes:
 
 networks:
   # Define a custom network for the services to allow act-runner containers to communicate with sonarqube and zap using service names.
+  # Instead of localhost, act-runner containers can use `sonarqube:9000` and `zap:8090` to reach these services.
   local:
+    name: local
     driver: bridge
+    external: false
