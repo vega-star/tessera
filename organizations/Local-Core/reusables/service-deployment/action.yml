@@ -53,8 +53,8 @@ jobs:
         shell: bash
         working-directory: ${{ inputs.project_dir }}
     outputs:
-      artifact-name: ${{ steps.modular-build.outputs.artifact-name }}
-      project-key: ${{ steps.project_key.outputs.key }}
+      artifact_name: ${{ steps.modular-build.outputs['artifact-name'] }}
+      project_key: ${{ steps.project_key.outputs.key }}
 
     steps:
       - name: Checkout
@@ -103,7 +103,7 @@ jobs:
         shell: bash
         run: |
           if [ "${{ inputs.language }}" = "java" ]; then
-            echo "path=${{ inputs.project_dir }}/target/classes" >> "$GITHUB_OUTPUT"
+            echo "path=target/classes" >> "$GITHUB_OUTPUT"
           else
             echo "path=" >> "$GITHUB_OUTPUT"
           fi
@@ -158,7 +158,7 @@ jobs:
       - name: Download artifact
         uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.build.outputs.artifact-name }}
+          name: ${{ needs.build.outputs.artifact_name }}
           path: artifact/
 
       - name: Serve application

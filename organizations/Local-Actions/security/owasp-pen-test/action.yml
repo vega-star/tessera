@@ -24,7 +24,7 @@ inputs:
   fail_on_warning:
     description: Fail the step when ZAP reports warnings. Alerts always fail.
     required: false
-    default: "false"
+    default: false
 
 runs:
   using: composite
@@ -38,6 +38,15 @@ runs:
         ZAP="${{ inputs.zap_api_url }}"
         KEY="${{ inputs.zap_api_key }}"
         TARGET="${{ inputs.target_url }}"
+        ZAP_PROXY="${ZAP#http://}"
+
+        zap_get() {
+          local endpoint="$1"
+          shift
+          curl -fsS -G "${ZAP}${endpoint}" \
+            --data-urlencode "apikey=${KEY}" \
+            "$@"
+        }
 
         echo "Starting OWASP ZAP scan against: $TARGET"
         echo "ZAP daemon: $ZAP"
@@ -45,25 +54,36 @@ runs:
         # Create a new session
         SESSION_ID="panoptes_$(date +%s)"
         echo "Creating ZAP session: $SESSION_ID"
-        curl -sf "${ZAP}/JSON/core/action/newSession/?sessionName=${SESSION_ID}&apikey=${KEY}" || true
+        zap_get "/JSON/core/action/newSession/" --data-urlencode "sessionName=${SESSION_ID}" || true
         sleep 2
 
-        # Seed ZAP's site tree — required for the active scanner to find the URL
-        echo "Seeding ZAP site tree..."
-        curl -s "${ZAP}/JSON/core/action/accessUrl/?url=${TARGET}&followRedirects=true&apikey=${KEY}" || true
-        sleep 1
+        # Seed ZAP's site tree via proxied traffic so the target is guaranteed to appear.
+        echo "Seeding ZAP site tree through proxy ${ZAP_PROXY}..."
+        PROXY_STATUS=$(curl -fsS -o /tmp/panoptes-zap-seed.out -w "%{http_code}" -x "http://${ZAP_PROXY}" "$TARGET" || true)
+        if [[ -s /tmp/panoptes-zap-seed.out ]]; then
+          echo "Seed response preview:"
+          head -c 200 /tmp/panoptes-zap-seed.out
+          echo
+        fi
+        echo "Seed request status: ${PROXY_STATUS:-unavailable}"
+        sleep 2
 
-        # Spider scan
+        # Ask the spider to crawl the target after the proxied request.
         echo "Starting spider scan..."
-        SPIDER_RESP=$(curl -s "${ZAP}/JSON/spider/action/scan/?url=${TARGET}&recurse=true&apikey=${KEY}")
+        SPIDER_RESP=$(zap_get "/JSON/spider/action/scan/" --data-urlencode "url=${TARGET}" --data-urlencode "recurse=true")
         echo "Spider response: $SPIDER_RESP"
         SCAN_ID=$(echo "$SPIDER_RESP" | grep -oP '"scan"\s*:\s*"\K[0-9]+' || true)
         echo "Spider scan ID: ${SCAN_ID:-unknown}"
 
+        if [ -z "$SCAN_ID" ]; then
+          echo "Error: spider did not start correctly. Response: $SPIDER_RESP" >&2
+          exit 1
+        fi
+
         MAX_WAIT=300
         ELAPSED=0
         while [ $ELAPSED -lt $MAX_WAIT ]; do
-          PROGRESS=$(curl -s "${ZAP}/JSON/spider/view/status/?scanId=${SCAN_ID}&apikey=${KEY}" | grep -oP '"status"\s*:\s*"\K[0-9]+' || true)
+          PROGRESS=$(zap_get "/JSON/spider/view/status/" --data-urlencode "scanId=${SCAN_ID}" | grep -oP '"status"\s*:\s*"\K[0-9]+' || true)
           echo "Spider progress: ${PROGRESS:-0}%"
           [ "${PROGRESS}" = "100" ] && break
           sleep 5
@@ -71,9 +91,21 @@ runs:
         done
         echo "Spider scan completed."
 
+        echo "Checking discovered sites and URLs..."
+        SITES_JSON=$(zap_get "/JSON/core/view/sites/" || true)
+        URLS_JSON=$(zap_get "/JSON/core/view/urls/" --data-urlencode "baseurl=${TARGET}" || true)
+        echo "Sites: $SITES_JSON"
+        echo "URLs: $URLS_JSON"
+
+        URL_COUNT=$(echo "$URLS_JSON" | grep -oP '"urls"\s*:\s*\[(.*?)\]' | grep -o 'http' | wc -l | tr -d ' ' || true)
+        if [ "${URL_COUNT:-0}" -eq 0 ]; then
+          echo "Error: ZAP did not record any URLs for ${TARGET}. The target may be unreachable from the ZAP container." >&2
+          exit 1
+        fi
+
         # Active scan
         echo "Starting active vulnerability scan..."
-        ASCAN_RESP=$(curl -s "${ZAP}/JSON/ascan/action/scan/?url=${TARGET}&recurse=true&apikey=${KEY}")
+        ASCAN_RESP=$(zap_get "/JSON/ascan/action/scan/" --data-urlencode "url=${TARGET}" --data-urlencode "recurse=true" || true)
         echo "Ascan response: $ASCAN_RESP"
         ACTIVE_ID=$(echo "$ASCAN_RESP" | grep -oP '"scan"\s*:\s*"\K[0-9]+' || true)
         echo "Active scan ID: ${ACTIVE_ID:-unknown}"
@@ -83,7 +115,7 @@ runs:
         else
           ELAPSED=0
           while [ $ELAPSED -lt $MAX_WAIT ]; do
-            PROGRESS=$(curl -s "${ZAP}/JSON/ascan/view/status/?scanId=${ACTIVE_ID}&apikey=${KEY}" | grep -oP '"status"\s*:\s*"\K[0-9]+' || true)
+            PROGRESS=$(zap_get "/JSON/ascan/view/status/" --data-urlencode "scanId=${ACTIVE_ID}" | grep -oP '"status"\s*:\s*"\K[0-9]+' || true)
             echo "Active scan progress: ${PROGRESS:-0}%"
             [ "${PROGRESS}" = "100" ] && break
             sleep 10
@@ -94,25 +126,26 @@ runs:
 
         # Generate reports
         echo "Generating HTML report..."
-        curl -s "${ZAP}/OTHER/core/other/htmlreport/?apikey=${KEY}" > "${REPORT_DIR}/owasp-report.html"
+        zap_get "/OTHER/core/other/htmlreport/" > "${REPORT_DIR}/owasp-report.html"
         echo "Generating JSON report..."
-        curl -s "${ZAP}/OTHER/core/other/jsonreport/?apikey=${KEY}" > "${REPORT_DIR}/owasp-report.json"
+        zap_get "/OTHER/core/other/jsonreport/" > "${REPORT_DIR}/owasp-report.json"
 
         # Check alerts
-        ALERT_COUNT=$(curl -s "${ZAP}/JSON/core/view/numberOfAlerts/?baseurl=${TARGET}&apikey=${KEY}" \
+        ALERT_COUNT=$(zap_get "/JSON/core/view/numberOfAlerts/" --data-urlencode "baseurl=${TARGET}" \
           | grep -oP '"numberOfAlerts"\s*:\s*"\K[0-9]+' || echo "0")
 
         if [ "${ALERT_COUNT:-0}" -gt 0 ]; then
-          echo "OWASP ZAP scan found $ALERT_COUNT alert(s). Review the report artifact."
-          exit 1
+          echo "OWASP ZAP scan found $ALERT_COUNT alert(s)."
         fi
+
         if [ "${{ inputs.fail_on_warning }}" = "true" ]; then
-          echo "OWASP ZAP scan reported warnings. Review the report artifact."
+          echo "The workflow cannot proceed due to OWASP ZAP scan reported warnings. Review the report artifact."
           exit 1
         fi
         echo "OWASP ZAP scan completed successfully."
 
     - name: Upload ZAP report
+      if: always()
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.report_name }}

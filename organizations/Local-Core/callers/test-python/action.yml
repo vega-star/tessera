@@ -20,5 +20,5 @@ jobs:
     with:
       language: python
       language_version: "3.12"
-      project_dir: projects/python
+      project_dir: ${{ vars.project_dir || 'projects/python' }}
     secrets: inherit
