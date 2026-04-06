@@ -21,7 +21,7 @@ services:
   runner:
     build:
       context: .
-      dockerfile: images/general-runner/Dockerfile
+      dockerfile: infrastructure/images/general-runner/Dockerfile
     image: panoptes/general-runner:1.0
     profiles:
       - build
@@ -35,7 +35,7 @@ services:
   sonarqube:
     build:
       context: .
-      dockerfile: images/sonar/Dockerfile
+      dockerfile: infrastructure/images/sonar/Dockerfile
     image: panoptes/sonar:latest
     container_name: sonarqube
     ports:
@@ -63,16 +63,16 @@ services:
   zap:
     build:
       context: .
-      dockerfile: images/owasp-zap/Dockerfile
+      dockerfile: infrastructure/images/owasp-zap/Dockerfile
     image: panoptes/zap-stable:latest
     container_name: zap
     ports:
       - "8090:8090"
     volumes:
       - zap_reports:/zap/wrk
+    restart: unless-stopped
     networks:
       - local
-    restart: unless-stopped
 
 volumes:
   sonarqube_data:
@@ -81,10 +81,6 @@ volumes:
   zap_reports:
 
 networks:
-  # Shared bridge network used by act runners (--network local in .actrc) and
-  # the sonarqube container so scans can reach http://sonarqube:9000.
-  # Declared external so Compose uses the pre-existing network (created by act
-  # or `docker network create local`) without trying to own or recreate it.
+  # Define a custom network for the services to allow act-runner containers to communicate with sonarqube and zap using service names.
   local:
-    name: local
-    external: true
+    driver: bridge

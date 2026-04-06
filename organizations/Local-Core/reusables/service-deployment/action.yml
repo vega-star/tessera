@@ -37,6 +37,10 @@ on:
         required: false
         type: string
         default: ""
+      sonar_host_url:
+        required: false
+        type: string
+        default: "http://localhost:9000"
     secrets:
       sonar_token:
         description: SonarQube API token (required when sonar_scan is true)
@@ -51,6 +55,7 @@ jobs:
     env:
       SONAR_TOKEN: ${{ secrets.sonar_token }}
       SNYK_TOKEN: ${{ secrets.snyk_token }}
+      SONAR_HOST_URL: ${{ inputs.sonar_host_url }}
     defaults:
       run:
         shell: bash
@@ -65,10 +70,6 @@ jobs:
           fetch-depth: 0
           sparse-checkout: ${{ inputs.project_dir }}
           sparse-checkout-cone-mode: true
-
-      - name: Validate file structure
-        shell: bash
-        run: ls -lR
 
       - name: Modular Setup
         uses: ./organizations/Local-Core/reusables/modular-service-setup
@@ -85,16 +86,6 @@ jobs:
           dotnet_project_path: ${{ inputs.dotnet_project_path }}
           dotnet_test_project_path: ${{ inputs.dotnet_test_project_path }}
 
-      - name: Snyk Init
-        if: inputs.security_scan == true
-        uses: ./organizations/Local-Actions/security/snyk-init
-      
-      - name: Snyk SAST
-        if: inputs.security_scan == true
-        uses: ./organizations/Local-Actions/security/snyk-sast
-        with:
-          project-dir: ${{ inputs.project_dir }}
-
       - name: Derive project key
         id: project-key
         shell: bash
@@ -110,11 +101,23 @@ jobs:
             echo "path=" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Snyk Init
+        if: inputs.security_scan == true
+        uses: ./organizations/Local-Actions/security/snyk-init
+      
+      - name: Snyk SAST
+        if: inputs.security_scan == true
+        uses: ./organizations/Local-Actions/security/snyk-sast
+        with:
+          project-dir: ${{ inputs.project_dir }}
+
       - name: SonarQube Init
         id: sonar-init
         if: inputs.sonar_scan == true
         uses: ./organizations/Local-Actions/security/sonarqube-init
         with:
+          sonar-host-url: ${{ inputs.SONAR_HOST_URL }}
+          sonar-token: ${{ secrets.SONAR_TOKEN }}
           project-key: ${{ steps.project-key.outputs.key }}
           project-name: ${{ steps.project-key.outputs.key }}
 
@@ -123,8 +126,8 @@ jobs:
         if: inputs.sonar_scan == true
         uses: ./organizations/Local-Actions/security/sonarqube-ql
         with:
-          sonar-host-url: ${{ steps.sonar-init.outputs.sonar-host-url }}
-          sonar-token: ${{ secrets.sonar_token }}
+          sonar-host-url: ${{ inputs.SONAR_HOST_URL }}
+          sonar-token: ${{ secrets.SONAR_TOKEN }}
           project-dir: ${{ inputs.project_dir }}
           project-key: ${{ steps.project-key.outputs.key }}
           project-name: ${{ steps.project-key.outputs.key }}

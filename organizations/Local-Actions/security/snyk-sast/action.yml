@@ -18,7 +18,7 @@ runs:
     - name: Run Snyk SAST tests
       shell: bash
       working-directory: ${{ inputs.project-dir }}
-      run: snyk test --severity-threshold=high --skip-unresolved
+      run: snyk test --all-projects --severity-threshold=high --skip-unresolved
 
     - name: Run Snyk Code analysis
       if: inputs.snyk-code-active == 'true'

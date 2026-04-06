@@ -1,7 +1,7 @@
 ACT ?= act
 DOCKER ?= docker
 COMPOSE ?= docker compose
-COMPOSE_FILE ?= infrastructure/docker-compose.yml
+COMPOSE_FILE ?= docker-compose.yml
 SHELL := /bin/bash
 
 RUNNER_IMAGE ?= panoptes/general-runner:1.0

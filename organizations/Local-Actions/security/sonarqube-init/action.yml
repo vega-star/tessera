@@ -6,6 +6,12 @@ description: >
   and SONAR_SCANNER_VERSION environment variables (set from env).
 
 inputs:
+  sonar_token:
+    description: Authentication token for the SonarQube instance (pass as a secret)
+    required: true
+  sonar_host_url:
+    description: URL of the SonarQube server to connect to (e.g. http://localhost:9000)
+    required: true
   project-key:
     description: SonarQube project key — the project is created if it does not exist
     required: true
@@ -14,9 +20,6 @@ inputs:
     required: true
 
 outputs:
-  sonar-host-url:
-    description: URL of the running SonarQube server
-    value: ${{ env.SONAR_HOST_URL }}
   scanner-version:
     description: sonar-scanner version in use
     value: ${{ env.SONAR_SCANNER_VERSION }}
@@ -24,14 +27,23 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Assert SonarQube Host URL is set
+      shell: bash
+      run: |
+        if [ -z "${{ inputs.sonar_host_url }}" ]; then
+          echo "Error: SONAR_HOST_URL is not set. Please provide the SonarQube server URL."
+          exit 1
+        fi
+        echo "SonarQube Init | Host URL: ${{ inputs.sonar_host_url }}"
+
     - name: Wait for SonarQube to be healthy
       shell: bash
       run: |
-        HOST="${SONAR_HOST_URL}"
-        echo "Waiting for SonarQube at $HOST ..."
+        echo "Waiting for SonarQube at ${{ inputs.sonar_host_url }} ..."
         for i in $(seq 1 24); do
           STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            "$HOST/api/system/status" || echo "000")
+            "${{ inputs.sonar_host_url }}/api/system/status" || echo " NO STATUS")
+          
           if [ "$STATUS" = "200" ]; then
             echo "SonarQube is healthy."
             exit 0
@@ -46,13 +58,14 @@ runs:
     - name: Check sonar-scanner
       shell: bash
       run: |
-        sonar-scanner --version
+        echo sonar-scanner --version >> $GITHUB_OUTPUT
 
     - name: Ensure SonarQube project exists
       shell: bash
       run: |
-        HOST="${SONAR_HOST_URL}"
-        TOKEN="${SONAR_TOKEN}"
+        HOST="${{ inputs.sonar_host_url }}"
+        TOKEN="${{ inputs.sonar_token }}"
+        
         PROJECT_KEY="${{ inputs.project-key }}"
         PROJECT_NAME="${{ inputs.project-name }}"
 

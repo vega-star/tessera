@@ -1,6 +1,9 @@
 --pull=false
---secret-file=./.credentials/secrets.env
---var-file=./infrastructure/vars.env
+
+--secret-file=.credentials/secrets.env
+
+--env-file=local.env
+
 -P ubuntu-latest=panoptes/general-runner:1.0
 
 # Specify the network for act to use, matching the `local` network defined in docker-compose.yml.
@@ -9,4 +12,5 @@
 # Bind the artifact server to the gateway of the `local` bridge (see docker-compose.yml).
 # Containers on that network reach the host at this IP, avoiding ECONNREFUSED on upload.
 --artifact-server-path=./.outputs/
+
 --artifact-server-addr=172.18.0.1
