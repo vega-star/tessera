@@ -108,6 +108,26 @@ jobs:
             echo "path=" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Derive Java libraries path
+        id: java_libraries
+        shell: bash
+        run: |
+          if [ "${{ inputs.language }}" = "java" ]; then
+            echo "path=target/dependency" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Derive coverage report path
+        id: coverage_report
+        shell: bash
+        run: |
+          if [ "${{ inputs.language }}" = "java" ]; then
+            echo "path=${{ inputs.project_dir }}/target/site/jacoco/jacoco.xml" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Snyk Init
         if: inputs.snyk_scan == true
         uses: ./organizations/Local-Actions/security/snyk-init
@@ -139,8 +159,9 @@ jobs:
           project_key: ${{ steps.project_key.outputs.key }}
           project_name: ${{ steps.project_key.outputs.key }}
           sources: src/
+          coverage_report: ${{ steps.coverage_report.outputs.path }}
           java_binaries: ${{ steps.java_binaries.outputs.path }}
-
+          java_libraries: ${{ steps.java_libraries.outputs.path }}
 
   deploy:
     needs: build

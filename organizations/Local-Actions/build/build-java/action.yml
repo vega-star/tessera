@@ -12,6 +12,9 @@ outputs:
   artifact-name:
     description: Name of the uploaded artifact
     value: java-build
+  coverage-report:
+    description: Path to the JaCoCo coverage report
+    value: ${{ inputs.project_dir }}/target/site/jacoco/jacoco.xml
 
 runs:
   using: composite
@@ -20,6 +23,15 @@ runs:
       shell: bash
       working-directory: ${{ inputs.project_dir }}
       run: mvn -B -ntp verify
+
+    - name: Copy dependencies for SonarQube analysis
+      shell: bash
+      working-directory: ${{ inputs.project_dir }}
+      run: |
+        if [ -f "pom.xml" ]; then
+          mkdir -p target/dependency
+          mvn -B -ntp dependency:copy-dependencies -DoutputDirectory=target/dependency -DincludeScope=compile
+        fi
 
     - name: Upload Java artifact
       uses: actions/upload-artifact@v4

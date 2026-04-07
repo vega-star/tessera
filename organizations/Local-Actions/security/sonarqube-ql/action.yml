@@ -31,6 +31,10 @@ inputs:
     description: Path to compiled Java classes (required for Java projects, e.g. target/classes)
     required: false
     default: ""
+  java_libraries:
+    description: Path to Java libraries/dependencies (required for accurate Java analysis, e.g. target/dependency)
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -45,6 +49,9 @@ runs:
         fi
         if [ -n "${{ inputs.java_binaries }}" ]; then
           EXTRA_ARGS="$EXTRA_ARGS -Dsonar.java.binaries=${{ inputs.java_binaries }}"
+        fi
+        if [ -n "${{ inputs.java_libraries }}" ]; then
+          EXTRA_ARGS="$EXTRA_ARGS -Dsonar.java.libraries=${{ inputs.java_libraries }}"
         fi
 
         sonar-scanner \
