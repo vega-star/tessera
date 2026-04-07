@@ -4,15 +4,9 @@ on:
   push:
     paths:
       - "projects/python/**"
-      - "organizations/Local-Actions/setup/setup-python/**"
-      - "organizations/Local-Actions/build/build-python/**"
-      - "organizations/Local-Core/reusables/service-deployment/action.yml"
   pull_request:
     paths:
       - "projects/python/**"
-      - "organizations/Local-Actions/setup/setup-python/**"
-      - "organizations/Local-Actions/build/build-python/**"
-      - "organizations/Local-Core/reusables/service-deployment/action.yml"
 
 jobs:
   build:

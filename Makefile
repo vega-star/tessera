@@ -10,11 +10,14 @@ MATRIX_WORKFLOW ?= .github/workflows/matrix-build/action.yml
 DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/caller.yml
 PYTHON_WORKFLOW ?= projects/python/.github/workflows/caller.yml
 JAVA_WORKFLOW ?= projects/java/.github/workflows/caller.yml
+LOCAL_INFRA_DIR ?= infrastructure/local
+LOCAL_INFRA_MAKEFILE ?= local.mk
 
 .PHONY: help build rebuild image-shell image-remove \
 	sonar-start sonar-stop sonar-status sonar-logs \
 	list matrix matrix-dry matrix-artifacts \
 	dotnet dotnet-dry python python-dry java java-dry \
+	init workspace plan apply destroy output status pods services cluster-delete \
 	clean
 
 help:
@@ -44,8 +47,23 @@ help:
 	@echo "  make java             Run java workflow"
 	@echo "  make java-dry         Dry-run java workflow"
 	@echo ""
+	@echo "Local infrastructure targets"
+	@echo "  make init             Initialize local Terraform"
+	@echo "  make workspace        Create/select Terraform workspace"
+	@echo "  make plan             Plan local infrastructure"
+	@echo "  make apply            Apply local infrastructure"
+	@echo "  make destroy          Destroy local infrastructure"
+	@echo "  make output           Show local Terraform outputs"
+	@echo "  make status           Show local cluster nodes and Helm releases"
+	@echo "  make pods             Show local cluster pods"
+	@echo "  make services         Show local panoptes services"
+	@echo "  make cluster-delete   Delete local kind cluster"
+	@echo ""
 	@echo "Utility"
 	@echo "  make clean            Remove local artifact output directory"
+
+init workspace plan apply destroy output status pods services cluster-delete:
+	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
 
 build:
 	$(COMPOSE) -f $(COMPOSE_FILE) --profile build build
@@ -96,6 +114,9 @@ python-dry:
 
 java:
 	$(ACT) push -W $(JAVA_WORKFLOW)
+
+java-medium:
+	$(ACT) push -W projects/java-medium/.github/workflows/caller.yml --var project_dir=projects/java-medium
 
 java-dry:
 	$(ACT) push -W $(JAVA_WORKFLOW) -n

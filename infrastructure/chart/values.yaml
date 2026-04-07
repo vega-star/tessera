@@ -1,0 +1,14 @@
+nameOverride: panoptes-app
+
+image:
+  repository: panoptes/local-app
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: NodePort
+  port: 80
+  targetPort: 80
+  nodePort: 30080
+
+resources: {}

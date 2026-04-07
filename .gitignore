@@ -6,6 +6,14 @@ credentials/
 .outputs/
 outputs/
 
+# Terraform
+.terraform/
+.terraform.lock.hcl
+.terraform.tfstate.lock*
+# [?] Local state file is volatile and should not be committed to version control
+infrastructure/local/*.tfstate
+infrastructure/local/*.tfstate.backup
+
 # OS/editor
 .DS_Store
 .vscode/

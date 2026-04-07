@@ -4,15 +4,9 @@ on:
   push:
     paths:
       - "projects/java/**"
-      - "organizations/Local-Actions/setup/setup-java/**"
-      - "organizations/Local-Actions/build/build-java/**"
-      - "organizations/Local-Core/reusables/service-deployment/action.yml"
   pull_request:
     paths:
       - "projects/java/**"
-      - "organizations/Local-Actions/setup/setup-java/**"
-      - "organizations/Local-Actions/build/build-java/**"
-      - "organizations/Local-Core/reusables/service-deployment/action.yml"
 
 jobs:
   build:

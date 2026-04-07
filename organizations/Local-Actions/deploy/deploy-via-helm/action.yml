@@ -1,0 +1,144 @@
+name: Deploy to Local Infrastructure (Terraform + Helm)
+description: Build a tagged OCI image from the downloaded artifact and deploy it through Terraform-managed local Kubernetes infrastructure.
+
+inputs:
+  project_key:
+    description: Project identifier used in Kubernetes and image naming.
+    required: true
+  artifact_dir:
+    description: Directory containing the downloaded artifact files.
+    required: false
+    default: artifact
+  namespace:
+    description: Kubernetes namespace used for deployment.
+    required: false
+    default: panoptes
+  release_name:
+    description: Helm release name.
+    required: false
+    default: panoptes-app
+  image_repository:
+    description: Docker image repository.
+    required: false
+    default: panoptes/local-app
+  image_tag:
+    description: Docker image tag.
+    required: false
+    default: latest
+  cluster_name:
+    description: kind cluster name.
+    required: false
+    default: panoptes-local
+  terraform_dir:
+    description: Path to the Terraform root for local infrastructure.
+    required: false
+    default: infrastructure/local
+  node_port:
+    description: NodePort exposed by the Kubernetes service.
+    required: false
+    default: ""
+  host_port:
+    description: Host port mapped to the node port for external access.
+    required: false
+    default: ""
+
+outputs:
+  app-url:
+    description: URL reachable from sibling Docker services (including ZAP).
+    value: ${{ steps.app_url.outputs.app_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Verify local cluster toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        for cmd in docker kind kubectl helm terraform; do
+          if ! command -v "$cmd" >/dev/null 2>&1; then
+            echo "Missing required command: $cmd" >&2
+            exit 1
+          fi
+        done
+
+    - name: Build deployment image
+      id: image
+      shell: bash
+      run: |
+        set -euo pipefail
+        IMAGE_REPOSITORY="${{ inputs.image_repository }}"
+        IMAGE_TAG="${{ inputs.image_tag }}"
+        IMAGE="${IMAGE_REPOSITORY}:${IMAGE_TAG}"
+
+        ARTIFACT_DIR="${{ inputs.artifact_dir }}"
+        if [ ! -d "$ARTIFACT_DIR" ]; then
+          echo "Artifact directory not found: $ARTIFACT_DIR" >&2
+          exit 1
+        fi
+
+        cat > "$ARTIFACT_DIR/Dockerfile" <<'EOF'
+        FROM nginx:1.27-alpine
+        COPY . /usr/share/nginx/html/
+        EOF
+
+        docker build -t "$IMAGE" "$ARTIFACT_DIR"
+        echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+    - name: Resolve ports
+      id: ports
+      shell: bash
+      run: |
+        set -euo pipefail
+        PROJECT_KEY="${{ inputs.project_key }}"
+        PROVIDED_HOST_PORT="${{ inputs.host_port }}"
+        PROVIDED_NODE_PORT="${{ inputs.node_port }}"
+
+        if [ -n "$PROVIDED_HOST_PORT" ] && [ -n "$PROVIDED_NODE_PORT" ]; then
+          HOST_PORT="$PROVIDED_HOST_PORT"
+          NODE_PORT="$PROVIDED_NODE_PORT"
+        else
+          KEY_HASH=$(echo -n "$PROJECT_KEY" | cksum | awk '{print $1}')
+          OFFSET=$((KEY_HASH % 1000))
+          HOST_PORT=$((20000 + OFFSET))
+          NODE_PORT=$((30000 + OFFSET))
+        fi
+
+        echo "host_port=$HOST_PORT" >> "$GITHUB_OUTPUT"
+        echo "node_port=$NODE_PORT" >> "$GITHUB_OUTPUT"
+        echo "Using host port $HOST_PORT and node port $NODE_PORT for project '$PROJECT_KEY'."
+
+    - name: Provision local infrastructure with Terraform
+      shell: bash
+      run: |
+        set -euo pipefail
+        TF_DIR="${{ inputs.terraform_dir }}"
+        PROJECT_KEY="${{ inputs.project_key }}"
+
+        terraform -chdir="$TF_DIR" init -input=false
+        terraform -chdir="$TF_DIR" workspace select "$PROJECT_KEY" 2>/dev/null || terraform -chdir="$TF_DIR" workspace new "$PROJECT_KEY"
+
+        terraform -chdir="$TF_DIR" apply -auto-approve -input=false \
+          -var="project_key=${{ inputs.project_key }}" \
+          -var="namespace=${{ inputs.namespace }}" \
+          -var="release_name=${{ inputs.release_name }}" \
+          -var="image_repository=${{ inputs.image_repository }}" \
+          -var="image_tag=${{ inputs.image_tag }}" \
+          -var="cluster_name=${{ inputs.cluster_name }}" \
+          -var="host_port=${{ steps.ports.outputs.host_port }}" \
+          -var="node_port=${{ steps.ports.outputs.node_port }}"
+
+        kubectl cluster-info
+        kubectl -n "${{ inputs.namespace }}" rollout status deploy/"${{ inputs.release_name }}" --timeout=180s
+
+    - name: Derive application URL
+      id: app_url
+      shell: bash
+      run: |
+        set -euo pipefail
+        HOST_PORT="${{ steps.ports.outputs.host_port }}"
+        HOST_GATEWAY="$(ip route | awk '/default/ {print $3; exit}')"
+        APP_URL="http://${HOST_GATEWAY}:${HOST_PORT}"
+
+        curl -fsS "http://localhost:${HOST_PORT}" >/dev/null
+        echo "Application exposed through NodePort at $APP_URL"
+        echo "app_url=$APP_URL" >> "$GITHUB_OUTPUT"

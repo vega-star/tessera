@@ -167,13 +167,15 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     outputs:
-      app-url: ${{ steps.serve.outputs.app_url }}
+      app-url: ${{ steps.helm_deploy.outputs['app-url'] }}
     steps:
       - name: Checkout workflows
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          sparse-checkout: organizations
+          sparse-checkout: |
+            organizations
+            infrastructure
           sparse-checkout-cone-mode: true
 
       - name: Download artifact
@@ -182,17 +184,16 @@ jobs:
           name: ${{ needs.build.outputs.artifact_name }}
           path: artifact/
 
-      - name: Serve application
-        id: serve
-        run: |
-          python3 -m http.server 8080 --directory artifact/ &>/dev/null &
-          APP_IP=$(hostname -I | awk '{print $1}')
-          for i in $(seq 1 10); do
-            curl -sf http://localhost:8080 > /dev/null && break || sleep 1
-          done
-          URL="http://$APP_IP:8080"
-          echo "Application is being served at $URL"
-          echo "app_url=$URL" >> "$GITHUB_OUTPUT"
+      - name: Deploy to local Kubernetes cluster
+        id: helm_deploy
+        uses: ./organizations/Local-Actions/deploy/deploy-via-helm
+        with:
+          project_key: ${{ needs.build.outputs.project_key }}
+          artifact_dir: artifact
+          release_name: panoptes-${{ needs.build.outputs.project_key }}
+          image_repository: panoptes/${{ needs.build.outputs.project_key }}
+          image_tag: ${{ github.sha }}
+          cluster_name: panoptes-local
 
       - name: OWASP ZAP Init
         if: inputs.owasp_scan == true
@@ -207,9 +208,5 @@ jobs:
         with:
           zap_api_url: ${{ env.ZAP_API_URL }}:${{ env.ZAP_API_PORT }}
           zap_api_key: ${{ secrets.ZAP_API_KEY }}
-          target_url: ${{ steps.serve.outputs.app_url }}
+          target_url: ${{ steps.helm_deploy.outputs['app-url'] }}
           report_name: zap-report-${{ needs.build.outputs.project_key }}
-
-      - name: Stop application server
-        if: always()
-        run: pkill -f 'http.server 8080' || true

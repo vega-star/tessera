@@ -4,15 +4,9 @@ on:
   push:
     paths:
       - "projects/dotnet/**"
-      - "organizations/Local-Actions/setup/setup-dotnet/**"
-      - "organizations/Local-Actions/build/build-dotnet/**"
-      - "organizations/Local-Core/reusables/service-deployment/action.yml"
   pull_request:
     paths:
       - "projects/dotnet/**"
-      - "organizations/Local-Actions/setup/setup-dotnet/**"
-      - "organizations/Local-Actions/build/build-dotnet/**"
-      - "organizations/Local-Core/reusables/service-deployment/action.yml"
 
 jobs:
   build:

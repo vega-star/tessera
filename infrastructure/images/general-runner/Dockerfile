@@ -5,6 +5,10 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0-jammy
 
 ENV SONAR_SCANNER_VERSION=6.2.1.4610
 ENV ZAP_VERSION=2.17.0
+ENV KUBECTL_VERSION=v1.30.2
+ENV HELM_VERSION=v3.16.1
+ENV KIND_VERSION=v0.24.0
+ENV TERRAFORM_VERSION=1.9.8
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Keep the image small while providing tools required by common GitHub Actions.
@@ -21,6 +25,7 @@ RUN apt-get update \
         python-is-python3 \
         openjdk-21-jdk \
         maven \
+        docker.io \
         unzip \
         zip \
         xz-utils \
@@ -32,6 +37,17 @@ RUN npm install -g snyk
 # JavaScript actions executed by act require a node binary in the runner container.
 RUN curl -fsSL https://nodejs.org/dist/v20.19.0/node-v20.19.0-linux-x64.tar.xz \
     | tar -xJ -C /usr/local --strip-components=1
+
+# Install Kubernetes tooling used by local deployment workflows.
+RUN curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" -o /usr/local/bin/kubectl \
+    && chmod +x /usr/local/bin/kubectl \
+    && curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" -o /tmp/helm.tar.gz \
+    && tar -xzf /tmp/helm.tar.gz -C /tmp \
+    && mv /tmp/linux-amd64/helm /usr/local/bin/helm \
+    && chmod +x /usr/local/bin/helm \
+    && rm -rf /tmp/helm.tar.gz /tmp/linux-amd64 \
+    && curl -fsSL "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64" -o /usr/local/bin/kind \
+    && chmod +x /usr/local/bin/kind
 
 # Install sonar-scanner CLI globally to support SonarQube analysis in actions that require it.
 RUN curl -sSL "https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_SCANNER_VERSION}-linux-x64.zip" -o /tmp/sonar-scanner.zip \

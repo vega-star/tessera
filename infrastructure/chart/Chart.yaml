@@ -1,0 +1,6 @@
+apiVersion: v2
+name: panoptes-static-app
+description: Deploys a static artifact-backed web app used for local DAST scans.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
