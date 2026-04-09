@@ -57,6 +57,36 @@ services:
     networks:
       - local
 
+  # ─── ArgoCD ─────────────────────────────────────────────────────────────────
+  # Local ArgoCD instance for GitOps workflow management.
+  # Runs in insecure (HTTP) mode for local development.
+  # Access the UI at http://localhost:8080
+  argocd:
+    build:
+      context: .
+      dockerfile: infrastructure/images/argocd/Dockerfile
+    image: panoptes/argocd:latest
+    container_name: argocd
+    ports:
+      - "8080:8080"
+    environment:
+      KUBECONFIG: /home/argocd/.kube/config
+    volumes:
+      - ./infrastructure/local/.kube/config:/home/argocd/.kube/config:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    user: root
+    healthcheck:
+      test: ["CMD", "curl", "-sf4", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    restart: unless-stopped
+    networks:
+      - local
+      - kind
+
   # ── OWASP ZAP DAST Daemon ───────────────────────────────────────────────────
   # Provides a local OWASP ZAP instance in daemon mode for DAST scanning. The
   # ZAP baseline scan action connects to this service to perform security tests.
@@ -87,3 +117,9 @@ networks:
     name: local
     driver: bridge
     external: false
+
+  # kind's default bridge network — ArgoCD joins it to reach the control-plane
+  # container directly via its DNS name (panoptes-local-control-plane:6443).
+  kind:
+    name: kind
+    external: true
