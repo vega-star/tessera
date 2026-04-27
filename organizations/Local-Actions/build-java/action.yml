@@ -6,7 +6,7 @@ inputs:
   language-version:
     description: Java version to install (e.g., '17', '21')
     required: true
-  project-folder:
+  project-dir:
     description: Path to the project root directory (relative to workspace)
     required: false
     default: .
@@ -14,10 +14,10 @@ inputs:
 outputs:
   artifact-name:
     description: Name of the uploaded artifact
-    value: java-build
+    value: build-artifact
   coverage-report:
     description: Path to the JaCoCo coverage report
-    value: ${{ inputs.project-folder }}/target/site/jacoco/jacoco.xml
+    value: ${{ inputs.project-dir }}/target/site/jacoco/jacoco.xml
 
 runs:
   using: composite
@@ -31,12 +31,12 @@ runs:
 
     - name: Build Java
       shell: bash
-      working-directory: ${{ inputs.project-folder }}
+      working-directory: ${{ inputs.project-dir }}
       run: mvn -B -ntp verify
 
     - name: Copy dependencies for SonarQube analysis
       shell: bash
-      working-directory: ${{ inputs.project-folder }}
+      working-directory: ${{ inputs.project-dir }}
       run: |
         if [ -f "pom.xml" ]; then
           mkdir -p target/dependency
@@ -46,5 +46,5 @@ runs:
     - name: Upload Java artifact
       uses: actions/upload-artifact@v4
       with:
-        name: java-build
-        path: ${{ inputs.project-folder }}/target/*.jar
+        name: build-artifact
+        path: ${{ inputs.project-dir }}/target/*.jar

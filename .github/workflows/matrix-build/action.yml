@@ -7,25 +7,24 @@ jobs:
   build-matrix:
     name: Build ${{ matrix.language }} Project
     strategy:
+      max-parallel: 1
       matrix:
         include:
           - language: dotnet
-            language_version: "8.0.x"
-            project_dir: projects/dotnet
-            dotnet_project_path: src/Panoptes/Panoptes.csproj
-            dotnet_test_project_path: tests/Panoptes.Tests/Panoptes.Tests.csproj
+            language-version: "8.0.x"
+            project-dir: projects/dotnet
           - language: python
-            language_version: "3.12"
-            project_dir: projects/python
+            language-version: "3.12"
+            project-dir: projects/python
           - language: java
-            language_version: "21"
-            project_dir: projects/java
+            language-version: "21"
+            project-dir: projects/java
           - language: java
-            language_version: "21"
-            project_dir: projects/java-medium
+            language-version: "21"
+            project-dir: projects/java-medium
     uses: ./organizations/Local-Core/reusable-workflows/ci/action.yml
     with:
       language: ${{ matrix.language }}
-      language_version: ${{ matrix.language_version }}
-      project_dir: ${{ matrix.project_dir }}
+      language-version: ${{ matrix.language-version }}
+      project-dir: ${{ matrix.project-dir }}
     secrets: inherit

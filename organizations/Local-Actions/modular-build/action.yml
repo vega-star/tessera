@@ -49,16 +49,13 @@ runs:
           exit 1
         fi
 
-    - name: Checkout code
-      uses: actions/checkout@v4
-
     - name: Build .NET
       id: build-dotnet
       if: inputs.language == 'dotnet'
       uses: ./organizations/Local-Actions/build-dotnet
       with:
         language-version: ${{ inputs.language-version }}
-        project-folder: ${{ inputs.project-dir }}
+        project-dir: ${{ inputs.project-dir }}
     
     - name: Build Python
       id: build-python
@@ -66,7 +63,7 @@ runs:
       uses: ./organizations/Local-Actions/build-python
       with:
         language-version: ${{ inputs.language-version }}
-        project-folder: ${{ inputs.project-dir }}
+        project-dir: ${{ inputs.project-dir }}
     
     - name: Build Java
       id: build-java
@@ -74,7 +71,7 @@ runs:
       uses: ./organizations/Local-Actions/build-java
       with:
         language-version: ${{ inputs.language-version }}
-        project-folder: ${{ inputs.project-dir }}
+        project-dir: ${{ inputs.project-dir }}
     
     - name: Build Node.js
       id: build-node
@@ -82,4 +79,4 @@ runs:
       uses: ./organizations/Local-Actions/build-node
       with:
         language-version: ${{ inputs.language-version }}
-        project-folder: ${{ inputs.project-dir }}
+        project-dir: ${{ inputs.project-dir }}
