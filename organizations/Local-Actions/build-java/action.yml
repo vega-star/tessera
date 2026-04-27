@@ -1,9 +1,12 @@
 name: Build Java
-
 description: Build, test, and upload artifacts for a Java Maven project.
+author: vega-star
 
 inputs:
-  project_dir:
+  language-version:
+    description: Java version to install (e.g., '17', '21')
+    required: true
+  project-folder:
     description: Path to the project root directory (relative to workspace)
     required: false
     default: .
@@ -14,19 +17,26 @@ outputs:
     value: java-build
   coverage-report:
     description: Path to the JaCoCo coverage report
-    value: ${{ inputs.project_dir }}/target/site/jacoco/jacoco.xml
+    value: ${{ inputs.project-folder }}/target/site/jacoco/jacoco.xml
 
 runs:
   using: composite
   steps:
+    - name: Setup Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.language-version }}
+        cache: maven
+
     - name: Build Java
       shell: bash
-      working-directory: ${{ inputs.project_dir }}
+      working-directory: ${{ inputs.project-folder }}
       run: mvn -B -ntp verify
 
     - name: Copy dependencies for SonarQube analysis
       shell: bash
-      working-directory: ${{ inputs.project_dir }}
+      working-directory: ${{ inputs.project-folder }}
       run: |
         if [ -f "pom.xml" ]; then
           mkdir -p target/dependency
@@ -37,4 +47,4 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: java-build
-        path: ${{ inputs.project_dir }}/target/*.jar
+        path: ${{ inputs.project-folder }}/target/*.jar

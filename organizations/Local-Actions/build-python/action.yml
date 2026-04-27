@@ -1,9 +1,12 @@
 name: Build Python
-
 description: Install and test a Python project.
+author: vega-star
 
 inputs:
-  project_dir:
+  language-version:
+    description: Python version or channel to install (e.g., '3.10', '3.11', 'latest')
+    required: true
+  project-folder:
     description: Path to the project root directory (relative to workspace)
     required: false
     default: .
@@ -16,9 +19,18 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.language-version }}
+    
+    - name: Upgrade pip
+      shell: bash
+      run: python -m pip install --upgrade pip
+
     - name: Build Python
       shell: bash
-      working-directory: ${{ inputs.project_dir }}
+      working-directory: ${{ inputs.project-folder }}
       run: |
         python -m pip install -e .
         python -m pip install pytest
@@ -28,5 +40,5 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: python-build
-        path: ${{ inputs.project_dir }}/src
+        path: ${{ inputs.project-folder }}/src
 

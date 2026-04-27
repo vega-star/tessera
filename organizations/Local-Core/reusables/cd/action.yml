@@ -1,0 +1,70 @@
+name: Reusable CD
+description: Deploy a pre-built service artifact to the local Kubernetes cluster and run security pen tests.
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: Name of the build artifact to deploy (from CI output)
+        required: true
+        type: string
+      project-key:
+        description: Project identifier used in Kubernetes and image naming (from CI output)
+        required: true
+        type: string
+      owasp-scan:
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      ZAP_API_KEY:
+        description: OWASP ZAP API key (required when owasp-scan is true)
+        required: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    outputs:
+      app-url: ${{ steps.helm-deploy.outputs['app-url'] }}
+    steps:
+      - name: Checkout workflows
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            organizations
+            infrastructure
+          sparse-checkout-cone-mode: true
+
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: artifact/
+
+      - name: Deploy to local Kubernetes cluster
+        id: helm-deploy
+        uses: ./organizations/Local-Actions/deploy-via-helm
+        with:
+          project_key: ${{ inputs.project-key }}
+          artifact_dir: artifact
+          release_name: panoptes-${{ inputs.project-key }}
+          image_repository: panoptes/${{ inputs.project-key }}
+          image_tag: ${{ github.sha }}
+          cluster_name: panoptes-local
+
+      - name: OWASP ZAP Init
+        if: inputs.owasp-scan == true
+        uses: ./organizations/Local-Actions/owasp-init
+        with:
+          zap_api_url: ${{ env.ZAP_API_URL }}:${{ env.ZAP_API_PORT }}
+          zap_api_key: ${{ secrets.ZAP_API_KEY }}
+
+      - name: OWASP ZAP Pen Test
+        if: inputs.owasp-scan == true
+        uses: ./organizations/Local-Actions/owasp-pen-test
+        with:
+          zap_api_url: ${{ env.ZAP_API_URL }}:${{ env.ZAP_API_PORT }}
+          zap_api_key: ${{ secrets.ZAP_API_KEY }}
+          target_url: ${{ steps.helm-deploy.outputs['app-url'] }}
+          report_name: zap-report-${{ inputs.project-key }}

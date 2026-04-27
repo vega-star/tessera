@@ -21,7 +21,7 @@ services:
   runner:
     build:
       context: .
-      dockerfile: infrastructure/images/general-runner/Dockerfile
+      dockerfile: infrastructure/images/general_runner.dockerfile
     image: panoptes/general-runner:1.0
     profiles:
       - build
@@ -35,7 +35,7 @@ services:
   sonarqube:
     build:
       context: .
-      dockerfile: infrastructure/images/sonar/Dockerfile
+      dockerfile: infrastructure/images/sonar_host.dockerfile
     image: panoptes/sonar:latest
     container_name: sonarqube
     ports:
@@ -64,7 +64,7 @@ services:
   argocd:
     build:
       context: .
-      dockerfile: infrastructure/images/argocd/Dockerfile
+      dockerfile: infrastructure/images/argocd.dockerfile
     image: panoptes/argocd:latest
     container_name: argocd
     ports:
@@ -93,7 +93,7 @@ services:
   zap:
     build:
       context: .
-      dockerfile: infrastructure/images/owasp-zap/Dockerfile
+      dockerfile: infrastructure/images/owasp_zap.dockerfile
     image: panoptes/zap-stable:latest
     container_name: zap
     ports:

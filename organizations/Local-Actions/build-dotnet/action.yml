@@ -1,0 +1,70 @@
+name: Build .NET
+description: Restore, build, test, and upload artifacts for a .NET solution.
+author: vega-star
+
+inputs:
+  language-version:
+    description: .NET SDK version or channel to install (e.g., '8.0', '9.0', 'latest')
+    required: true
+  project-folder:
+    description: Path to the project root directory (relative to workspace)
+    required: false
+    default: .
+
+outputs:
+  solution-file:
+    description: Name of the .sln file used in the build
+    value: ${{ steps.resolve-solution.outputs.solution_file }}
+  artifact-name:
+    description: Name of the uploaded artifact
+    value: dotnet-build
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ inputs.language-version }}
+
+    - name: Resolve .NET solution
+      id: resolve-solution
+      shell: bash
+      working-directory: ${{ inputs.project-folder }}
+      run: |
+        mapfile -t solution_files < <(find . -type f -name '*.sln' | sort)
+
+        if [ "${#solution_files[@]}" -eq 0 ]; then
+          echo "::error::No .sln file found under ${{ inputs.project-folder }}"
+          exit 1
+        fi
+
+        if [ "${#solution_files[@]}" -gt 1 ]; then
+          echo "::error::Multiple .sln files found under ${{ inputs.project-folder }}. Limit the directory to a single solution."
+          printf '%s\n' "${solution_files[@]}"
+          exit 1
+        fi
+
+        solution_file="${solution_files[0]#./}"
+        echo "solution_file=$solution_file" >> "$GITHUB_OUTPUT"
+
+    - name: Build .NET
+      shell: bash
+      working-directory: ${{ inputs.project-folder }}
+      run: |
+        solution_file="${{ steps.resolve-solution.outputs.solution_file }}"
+        dotnet restore "$solution_file"
+        dotnet build "$solution_file" --configuration Release --no-restore
+
+    - name: .NET Test
+      shell: bash
+      working-directory: ${{ inputs.project-folder }}
+      run: |
+        solution_file="${{ steps.resolve-solution.outputs.solution_file }}"
+        dotnet test "$solution_file" --configuration Release --no-build
+
+    - name: Upload .NET artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: dotnet-build
+        path: ${{ inputs.project-folder }}/**/bin/Release/**

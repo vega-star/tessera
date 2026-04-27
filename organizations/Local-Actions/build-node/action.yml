@@ -1,0 +1,62 @@
+name: Build Node.js
+description: Install, test, and upload artifacts for a Node.js project.
+author: vega-star
+
+inputs:
+  language-version:
+    description: Node.js version to install (e.g., '20', '22')
+    required: true
+  project-folder:
+    description: Path to the project root directory (relative to workspace)
+    required: false
+    default: .
+
+outputs:
+  artifact-name:
+    description: Name of the uploaded artifact
+    value: node-build
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.language-version }}
+        cache: npm
+        cache-dependency-path: ${{ inputs.project-folder }}/package-lock.json
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.project-folder }}
+      run: npm ci
+
+    - name: Run tests
+      shell: bash
+      working-directory: ${{ inputs.project-folder }}
+      run: |
+        if npm run | grep -q "test"; then
+          npm test
+        else
+          echo "No test script found, skipping tests."
+        fi
+
+    - name: Build
+      shell: bash
+      working-directory: ${{ inputs.project-folder }}
+      run: |
+        if npm run | grep -q "build"; then
+          npm run build
+        else
+          echo "No build script found, skipping build step."
+        fi
+
+    - name: Upload Node.js artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: node-build
+        path: |
+          ${{ inputs.project-folder }}/dist
+          ${{ inputs.project-folder }}/package.json
+          ${{ inputs.project-folder }}/package-lock.json
+          ${{ inputs.project-folder }}/node_modules

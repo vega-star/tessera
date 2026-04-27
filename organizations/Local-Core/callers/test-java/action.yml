@@ -9,10 +9,18 @@ on:
       - "projects/java/**"
 
 jobs:
-  build:
-    uses: ./organizations/Local-Core/reusables/service-deployment/action.yml
+  ci:
+    uses: ./organizations/Local-Core/reusables/ci/action.yml
     with:
       language: java
-      language_version: "21"
-      project_dir: ${{ vars.project_dir || 'projects/java' }}
+      language-version: "21"
+      project-dir: ${{ vars.project_dir || 'projects/java' }}
+    secrets: inherit
+
+  cd:
+    needs: ci
+    uses: ./organizations/Local-Core/reusables/cd/action.yml
+    with:
+      artifact-name: ${{ needs.ci.outputs.artifact-name }}
+      project-key: ${{ needs.ci.outputs.project-key }}
     secrets: inherit
