@@ -88,7 +88,7 @@ jobs:
       - name: Modular Build (Reusable)
         id: modular-build-reusable
         if: inputs.modular-build-strategy == 'reusable'
-        uses: ./organizations/Local-Core/reusables/modular-build-reusable
+        uses: ./organizations/Local-Core/reusable-workflows/modular-build-reusable
         with:
           language: ${{ inputs.language }}
           language-version: ${{ inputs.language-version }}

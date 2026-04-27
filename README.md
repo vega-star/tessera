@@ -11,22 +11,29 @@ The infrastructure for testing the actions runs locally using Terraform and mini
 ## Repository layout
 
 - `organizations/`: represents the GitHub organizations which contain the reusable actions and workflows. This is a logical structure to mirror how the code would be organized if it were actually published as GitHub Actions.
-  - `Local-Actions/`: contains reusable composite actions for setup and build steps, organized by language.
-  - `Local-Automation/`: contains specific workflows that orchestrate the composite actions for different purposes (e.g., service provisioning, repository creation).
+  - `Local-Actions/`: contains reusable composite actions for build and security steps, organized by concern (e.g. `build-dotnet/`, `snyk-sast/`, `sonarqube-ql/`).
+  - `Local-Automation/`: contains workflows that automate platform operations, such as `manage-repos/` which provisions GitHub repositories via Terraform.
   - `Local-Core/`: contains reusable workflows that orchestrate the composite actions, as well as the caller files that trigger on project changes.
-- `projects/`: contains sample projects in different languages, each with its own source code, tests, and a `workflows/` folder that contains a symlink to the caller in `organizations/Local-Core/callers/`.
+    - `reusable-workflows/`: shared `workflow_call` workflows (`ci/`, `cd/`, `modular-build-reusable/`).
+    - `reusable-callers/`: source-of-truth caller files (`test-dotnet/`, `test-java/`, `test-python/`).
+- `projects/`: contains sample projects in different languages, each with its own source code, tests, and a `.github/workflows/caller.yml` symlink pointing to the corresponding caller in `organizations/Local-Core/reusable-callers/`.
 
 ## Shared actions
 
-- `actions/setup-dotnet`
-- `actions/setup-python`
-- `actions/setup-java`
+- `organizations/Local-Actions/build-dotnet`
+- `organizations/Local-Actions/build-python`
+- `organizations/Local-Actions/build-java`
+- `organizations/Local-Actions/build-node`
+- `organizations/Local-Actions/deploy-via-helm`
+- `organizations/Local-Actions/snyk-sast`, `snyk-init`, `owasp-pen-test`, `sonarqube-ql` (and more)
 
 ## Workflows
 
-- `.github/workflows/reusable-build.yml`: reusable language-aware workflow (`workflow_call`)
-- `.github/workflows/ci-matrix.yml`: root orchestrator calling reusable workflow for all projects
-- `projects/*/workflows/build.yml`: project-focused entry points calling the same reusable workflow
+- `organizations/Local-Core/reusable-workflows/ci/action.yml`: reusable language-aware CI workflow (`workflow_call`)
+- `organizations/Local-Core/reusable-workflows/cd/action.yml`: reusable CD workflow
+- `.github/workflows/matrix-build/action.yml`: root matrix orchestrator calling the CI reusable workflow for all projects
+- `organizations/Local-Core/reusable-callers/test-<project>/action.yml`: per-project entry points (source of truth)
+- `projects/*/.github/workflows/caller.yml`: symlinks to the corresponding reusable-callers entry
 
 ## Run with Act
 

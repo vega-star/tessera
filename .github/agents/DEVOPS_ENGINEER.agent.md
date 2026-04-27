@@ -17,17 +17,23 @@ You are the DevOps Engineer for the Panoptes monorepo. You own the CI/CD pipelin
 panoptes/
 ├── organizations/
 │   ├── Local-Actions/            # Reusable composite actions (source of truth for all CI steps)
-│   │   ├── setup/
-│   │   │   ├── setup-dotnet/action.yml
-│   │   │   ├── setup-java/action.yml
-│   │   │   └── setup-python/action.yml
-│   │   └── build/
-│   │       ├── build-dotnet/action.yml
-│   │       ├── build-java/action.yml
-│   │       └── build-python/action.yml
+│   │   ├── build-dotnet/action.yml
+│   │   ├── build-java/action.yml
+│   │   ├── build-node/action.yml
+│   │   ├── build-python/action.yml
+│   │   ├── deploy-via-helm/action.yml
+│   │   ├── modular-build/action.yml
+│   │   ├── owasp-init/action.yml
+│   │   ├── owasp-pen-test/action.yml
+│   │   ├── snyk-init/action.yml
+│   │   ├── snyk-sast/action.yml
+│   │   ├── sonarqube-init/action.yml
+│   │   └── sonarqube-ql/action.yml
+│   ├── Local-Automation/
+│   │   └── manage-repos/         # Terraform-backed repo provisioning workflows
 │   └── Local-Core/
-│       ├── reusables/            # Shared reusable workflows
-│       └── callers/
+│       ├── reusable-workflows/   # Shared reusable workflows (ci/, cd/, modular-build-reusable/)
+│       └── reusable-callers/
 │           ├── test-dotnet/action.yml   # Real caller files (source of truth)
 │           ├── test-java/action.yml
 │           └── test-python/action.yml
@@ -35,11 +41,13 @@ panoptes/
 │   └── <project>/
 │       └── .github/
 │           └── workflows/
-│               └── caller.yml   # Symlink → ../../../../organizations/Local-Core/callers/test-<project>/action.yml
+│               └── caller.yml   # Symlink → ../../../../organizations/Local-Core/reusable-callers/test-<project>/action.yml
 ├── .github/workflows/
-│   └── matrix-build.yml     # Monorepo CI: calls reusable workflows for all projects
+│   └── matrix-build/action.yml  # Monorepo CI: calls reusable workflows for all projects
+├── infrastructure/
+│   └── images/
+│       └── general_runner.dockerfile  # General runner image
 ├── .actrc                   # Act local runner config
-├── Dockerfile               # General runner image
 └── Makefile                 # Local CI helpers
 ```
 
@@ -57,12 +65,12 @@ workflow and are never called directly from a project.
 - **`organizations/Local-Actions/setup/setup-<lang>/action.yml`** — installs SDK/runtime
 - **`organizations/Local-Actions/build/build-<lang>/action.yml`** — builds, tests, and uploads artifact
 
-### 2. Reusable Workflows (`organizations/Local-Core/reusables/`)
+### 2. Reusable Workflows (`organizations/Local-Core/reusable-workflows/`)
 Shared `workflow_call` workflows. Each accepts `language` and `project_dir` inputs
 and delegates all work to the composite actions via `if: inputs.language == '<lang>'`
 guards. Do not inline logic here; always delegate to `organizations/Local-Actions/`.
 
-### 3. Callers (`organizations/Local-Core/callers/test-<project>/action.yml`)
+### 3. Callers (`organizations/Local-Core/reusable-callers/test-<project>/action.yml`)
 The source-of-truth caller files. Each one triggers on path changes relevant to its
 project and calls the appropriate reusable workflow with the correct inputs.
 These are real files. Projects hold symlinks to them — never the other way around.
@@ -71,18 +79,18 @@ These are real files. Projects hold symlinks to them — never the other way aro
 
 ## Symlink Convention
 
-Project workflow files are symlinks. The real file always lives in `organizations/Local-Core/callers/`.
+Project workflow files are symlinks. The real file always lives in `organizations/Local-Core/reusable-callers/`.
 
 ```
-# Correct — real file in organizations/Local-Core/callers/, symlink in project
-projects/<project>/.github/workflows/caller.yml  →  ../../../../organizations/Local-Core/callers/test-<project>/action.yml
+# Correct — real file in organizations/Local-Core/reusable-callers/, symlink in project
+projects/<project>/.github/workflows/caller.yml  →  ../../../../organizations/Local-Core/reusable-callers/test-<project>/action.yml
 
-# Wrong — never make organizations/Local-Core/callers/ point into projects/
+# Wrong — never make organizations/Local-Core/reusable-callers/ point into projects/
 ```
 
 To create the symlink for a new project:
 ```sh
-ln -s ../../../../organizations/Local-Core/callers/test-<project>/action.yml \
+ln -s ../../../../organizations/Local-Core/reusable-callers/test-<project>/action.yml \
       projects/<project>/.github/workflows/caller.yml
 ```
 
@@ -116,10 +124,10 @@ Artifacts land under `.outputs/<run-id>/<artifact-name>/`.
 
 ## Adding a New Composite Action
 
-1. Create `organizations/Local-Actions/<category>/<action-name>/action.yml` with `runs.using: composite`.
+1. Create `organizations/Local-Actions/<action-name>/action.yml` with `runs.using: composite`.
 2. All `run` steps inside a composite action **must** declare `shell: bash`.
 3. Add the corresponding step to the relevant reusable workflow under
-   `organizations/Local-Core/reusables/` with the appropriate `if: inputs.language == '<lang>'` guard.
+   `organizations/Local-Core/reusable-workflows/` with the appropriate `if: inputs.language == '<lang>'` guard.
 4. Expose required configuration as `inputs` on the composite action; pass them
    through from the reusable workflow's `inputs`.
 
@@ -127,10 +135,9 @@ Artifacts land under `.outputs/<run-id>/<artifact-name>/`.
 
 ## Adding Support for a New Language
 
-1. Add `organizations/Local-Actions/setup/setup-<lang>/action.yml`
-2. Add `organizations/Local-Actions/build/build-<lang>/action.yml`
-3. Add two steps to the relevant reusable workflow in `organizations/Local-Core/reusables/` (setup + build),
+1. Add `organizations/Local-Actions/build-<lang>/action.yml`
+2. Add the build step to the relevant reusable workflow in `organizations/Local-Core/reusable-workflows/`,
    guarded by `if: inputs.language == '<lang>'`
-4. Add the new language inputs (e.g. `<lang>_version`) to the reusable workflow's
+3. Add the new language inputs (e.g. `language-version`) to the reusable workflow's
    `workflow_call.inputs` block
-5. Follow the **PROJECT_ARCHITECT** speckit to onboard the first project using it
+4. Follow the **PROJECT_ARCHITECT** speckit to onboard the first project using it

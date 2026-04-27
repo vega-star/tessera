@@ -30,25 +30,25 @@ projects/
     ├── tests/             # Test code (language-specific layout)
     └── .github/
         └── workflows/
-            └── caller.yml     # Symlink → ../../../../organizations/Local-Core/callers/test-<project-name>/action.yml
+            └── caller.yml     # Symlink → ../../../../organizations/Local-Core/reusable-callers/test-<project-name>/action.yml
 ```
 
 The `.github/workflows/caller.yml` is always a **symlink**. The real file is owned by
-`organizations/Local-Core/callers/test-<project-name>/action.yml`. This prevents
+`organizations/Local-Core/reusable-callers/test-<project-name>/action.yml`. This prevents
 file duplication and ensures the caller is maintained in one place.
 
 ---
 
 ## Supported Technologies
 
-| Language | Setup action | Build action | Key inputs to reusable workflow |
-|---|---|---|---|
-| dotnet | `organizations/Local-Actions/setup/setup-dotnet` | `organizations/Local-Actions/build/build-dotnet` | `dotnet_project_path`, `dotnet_test_project_path` |
-| python | `organizations/Local-Actions/setup/setup-python` | `organizations/Local-Actions/build/build-python` | `python_version` |
-| java | `organizations/Local-Actions/setup/setup-java` | `organizations/Local-Actions/build/build-java` | `java_version` |
+| Language | Build action | Key inputs to reusable workflow |
+|---|---|---|
+| dotnet | `organizations/Local-Actions/build-dotnet` | `dotnet_project_path`, `dotnet_test_project_path` |
+| python | `organizations/Local-Actions/build-python` | `language-version` |
+| java | `organizations/Local-Actions/build-java` | `language-version` |
 
 For a new technology, ask the **DEVOPS_ENGINEER** to add the corresponding
-`org_actions/` entries and update the reusable workflow first, then follow the
+`organizations/Local-Actions/build-<lang>/` entry and update the reusable workflow first, then follow the
 onboarding speckit.
 
 ---
@@ -58,8 +58,8 @@ onboarding speckit.
 Follow `automation/speckit.new_project.md` step by step. The speckit covers:
 - Scaffolding the project directory
 - Technology-specific source layout
-- Creating the caller in `organizations/Local-Core/callers/`
-- Creating the symlink in `projects/<name>/workflows/`
+- Creating the caller in `organizations/Local-Core/reusable-callers/`
+- Creating the symlink in `projects/<name>/.github/workflows/`
 - Wiring into the monorepo CI matrix if required
 
 ---
@@ -69,13 +69,13 @@ Follow `automation/speckit.new_project.md` step by step. The speckit covers:
 A project's workflow is triggered two ways:
 
 **1. Standalone trigger** (per-project, path-filtered):
-The caller at `organizations/Local-Core/callers/test-<project>/action.yml` defines
+The caller at `organizations/Local-Core/reusable-callers/test-<project>/action.yml` defines
 `on.push.paths` and `on.pull_request.paths` scoped to that project's directory and
-the relevant `organizations/Local-Actions/` paths and `organizations/Local-Core/reusables/` path.
+the relevant `organizations/Local-Actions/` paths and `organizations/Local-Core/reusable-workflows/` path.
 
 **2. Matrix trigger** (monorepo-wide):
-`.github/workflows/matrix-build.yml` calls the reusable workflows in
-`organizations/Local-Core/reusables/` directly for every project on every push to
+`.github/workflows/matrix-build/action.yml` calls the reusable workflows in
+`organizations/Local-Core/reusable-workflows/` directly for every project on every push to
 `main` or pull request. Add a new job here when onboarding a new project.
 
 ---

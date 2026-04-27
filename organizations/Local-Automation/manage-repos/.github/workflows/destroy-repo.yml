@@ -1,0 +1,139 @@
+name: Destroy Repository
+description: "Destroy a repository previously created by the 'Create Repository' workflow. This will delete the repository and all its contents, including Terraform state. Use with caution."
+author: vega-star
+
+on:
+  workflow_dispatch:
+    inputs:
+      organization:
+        description: "Target GitHub organization where the repository lives"
+        required: true
+        type: choice
+        options:
+          - [ENT]-Sandbox
+          - [ENT]-Core
+          - [ENT]-Actions
+      repository_name:
+        description: "Repository name to destroy (e.g. [ent]-java-api)"
+        required: true
+        type: string
+
+run-name: "Destroy Repository - ${{ inputs.repository_name }} in ${{ inputs.organization }}"
+
+jobs:
+  destroy-repo:
+    name: "Destroy Repository"
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.ref_name }}
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write   # required for OIDC authentication to AWS
+
+    steps:
+      # ── Generate GitHub App installation token (target org) ───────────────
+      - name: Generate GitHub App token (target org)
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+            client-id: ${{ secrets.GH_APP_ID }}
+            private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+            owner: ${{ inputs.organization }}
+
+      # ── Generate GitHub App installation token ([ENT]-Core) ───────────────
+      # data.http.caller_workflows is re-evaluated during the destroy plan
+      # phase and always reads from [ENT]-Core/reusable-callers.
+      - name: Generate GitHub App token ([ENT]-Core)
+        id: callers-token
+        uses: actions/create-github-app-token@v3
+        with:
+            client-id: ${{ secrets.GH_APP_ID }}
+            private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+            owner: [ENT]-Core
+
+      # ── Checkout ────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── AWS credentials (OIDC) ──────────────────────────────────────────
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.TF_STATE_REGION }}
+
+      # ── Terraform setup ──────────────────────────────────────────────────
+      # Installed directly from releases.hashicorp.com to avoid depending on
+      # any third-party Action that may be blocked by enterprise policy.
+      - name: Setup Terraform
+        env:
+          TF_VERSION: ${{ vars.TF_VERSION || '1.3.9' }}
+        run: |
+          curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" \
+            -o /tmp/terraform.zip
+          unzip -q /tmp/terraform.zip -d /tmp/terraform-bin
+          sudo mv /tmp/terraform-bin/terraform /usr/local/bin/terraform
+          terraform version
+
+      # ── Initialise Terraform ─────────────────────────────────────────────
+      # Resolve the exact state file for this org+repo combination.
+      - name: Terraform init
+        working-directory: src
+        run: |
+          terraform init -upgrade -reconfigure \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=manage-repos/${{ inputs.organization }}/${{ inputs.repository_name }}/terraform.tfstate" \
+            -backend-config="region=${{ vars.TF_STATE_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_STATE_LOCK_TABLE }}" \
+            -backend-config="encrypt=true"
+
+      # ── Fail fast if no state exists for this repo ──────────────────────
+      # Guards against accidental destroy of a repo that was never created
+      # through this workflow (no state key ⇒ nothing to destroy).
+      - name: Verify state exists
+        env:
+          STATE_KEY: manage-repos/${{ inputs.organization }}/${{ inputs.repository_name }}/terraform.tfstate
+        run: |
+          if ! aws s3api head-object \
+               --bucket "${{ vars.TF_STATE_BUCKET }}" \
+               --key "$STATE_KEY" 2>/dev/null; then
+            echo "::error::No Terraform state found for '${{ inputs.organization }}/${{ inputs.repository_name }}'."
+            echo "::error::Has this repository been created through the 'Create Repository' workflow?"
+            exit 1
+          fi
+
+      # ── Destroy ──────────────────────────────────────────────────────────
+      # TF_VAR_github_token authenticates the GitHub provider.
+      # TF_VAR_callers_repo_token is needed because data.http.caller_workflows
+      # is re-evaluated during the destroy plan phase.
+      # language / language_version have no defaults in variables.tf; their
+      # values are read from terraform.tfvars (committed to this repo) since
+      # they do not influence resource deletion.
+      - name: Terraform destroy
+        working-directory: src
+        env:
+          TF_VAR_github_app_id: ${{ secrets.GH_APP_ID }}
+          TF_VAR_github_app_installation_id: ${{ steps.app-token.outputs.installation-id }}
+          TF_VAR_github_app_pem_file: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          TF_VAR_callers_repo_token: ${{ steps.callers-token.outputs.token }}
+          TF_VAR_github_owner: ${{ inputs.organization }}
+          TF_VAR_repository_name: ${{ inputs.repository_name }}
+          # language/language_version are not used during destroy but Terraform
+          # still evaluates them; empty strings satisfy the type constraint.
+          TF_VAR_language: ""
+          TF_VAR_language_version: ""
+        run: terraform destroy -auto-approve
+
+      # ── Remove state object from S3 ──────────────────────────────────
+      # After `terraform destroy` the state is empty but the S3 object still
+      # exists.  Deleting it keeps the bucket tidy and makes the "Verify state
+      # exists" guard accurate on any future accidental re-run.
+      - name: Remove Terraform state from S3
+        if: success()
+        env:
+          STATE_KEY: manage-repos/${{ inputs.organization }}/${{ inputs.repository_name }}/terraform.tfstate
+        run: |
+          aws s3 rm "s3://${{ vars.TF_STATE_BUCKET }}/$STATE_KEY"
+          echo "State object removed: $STATE_KEY"

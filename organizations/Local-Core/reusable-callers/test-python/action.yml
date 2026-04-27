@@ -10,7 +10,7 @@ on:
 
 jobs:
   ci:
-    uses: ./organizations/Local-Core/reusables/ci/action.yml
+    uses: ./organizations/Local-Core/reusable-workflows/ci/action.yml
     with:
       language: python
       language-version: "3.12"
@@ -19,7 +19,7 @@ jobs:
 
   cd:
     needs: ci
-    uses: ./organizations/Local-Core/reusables/cd/action.yml
+    uses: ./organizations/Local-Core/reusable-workflows/cd/action.yml
     with:
       artifact-name: ${{ needs.ci.outputs.artifact-name }}
       project-key: ${{ needs.ci.outputs.project-key }}

@@ -1,0 +1,16 @@
+# Terraform working directory and lock file — not committed.
+/src/.terraform/
+/src/.terraform.lock.hcl
+
+# State should be stored in S3 or any other remote backend.
+/src/terraform.tfstate
+/src/terraform.tfstate.backup
+/src/terraform.tfstate.d/
+
+*.private-key.pem
+*.public-key.pem
+
+/src/.terraform/*
+
+# logs are stored only when running locally, so they should be ignored.
+src/logs/*

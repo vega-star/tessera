@@ -1,0 +1,152 @@
+name: Create Repository
+description: "Create a new repository with a single workflow that provisions the repo and its contents via Terraform. The repository is created in a suspended state, so no code is ever run until the user unsuspends it. This workflow is intended for testing and demonstration purposes; it is not hardened for production use."
+author: vega-star
+
+on:
+  workflow_dispatch:
+    inputs:
+      organization:
+        description: "Target GitHub organization where the repository will be created"
+        required: true
+        type: choice
+        options:
+          - [ENT]-Sandbox
+          - [ENT]-Core
+          - [ENT]-Actions
+      repository_name:
+        description: "Repository name (e.g. [ent]-java-api)"
+        required: true
+        type: string
+      language:
+        description: "Programming language"
+        required: true
+        type: choice
+        options:
+          - dotnet
+          - node
+          - java
+          - python
+      language_version:
+        description: "Language version (e.g. 21, 8.0, 20, 3.12)"
+        required: true
+        type: string
+
+run-name: "Create Repository - ${{ inputs.repository_name }} in ${{ inputs.organization }}"
+
+jobs:
+  create-repo:
+    name: "Create Repository"
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.ref_name }}
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write   # required for OIDC authentication to AWS
+
+    steps:
+      # ── Generate GitHub App installation token (target org) ───────────────
+      # Used for checkout (authorises git push). The installation-id output
+      # is also forwarded to Terraform so the provider can use app_auth —
+      # which never writes the token itself into state.
+      - name: Generate GitHub App token (target org)
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.organization }}
+
+      # ── Generate GitHub App installation token ([ENT]-Core) ───────────────
+      # data.http.caller_workflows always fetches from [ENT]-Core/reusable-callers.
+      # A token scoped to the target org cannot read a different org's private
+      # repos, so a separate token scoped to [ENT]-Core is required.
+      - name: Generate GitHub App token ([ENT]-Core)
+        id: callers-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: [ENT]-Core
+
+      # ── Checkout ────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # ── AWS credentials (OIDC) ──────────────────────────────────────────
+      # Short-lived credentials assumed via OIDC — no long-lived keys stored.
+      # The IAM role must trust the GitHub OIDC provider and allow S3/DynamoDB
+      # access for the state bucket and lock table.
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.TF_STATE_REGION }}
+
+      # ── Terraform setup ──────────────────────────────────────────────────
+      # Installed directly from releases.hashicorp.com to avoid depending on
+      # any third-party Action that may be blocked by enterprise policy.
+      - name: Setup Terraform
+        env:
+          TF_VERSION: ${{ vars.TF_VERSION || '1.3.9' }}
+        run: |
+          curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" \
+            -o /tmp/terraform.zip
+          unzip -q /tmp/terraform.zip -d /tmp/terraform-bin
+          sudo mv /tmp/terraform-bin/terraform /usr/local/bin/terraform
+          terraform version
+
+      # ── Validate required inputs ───────────────────────────────────────────
+      # language and language_version have default = "" in variables.tf (so
+      # destroy works without them). Guard here so a create never silently
+      # provisions a repository with blank LANGUAGE/LANGUAGE_VERSION variables.
+      - name: Validate language inputs
+        run: |
+          if [[ -z "${{ inputs.language }}" ]]; then
+            echo "::error::language is required for the create operation."
+            exit 1
+          fi
+          if [[ -z "${{ inputs.language_version }}" ]]; then
+            echo "::error::language_version is required for the create operation."
+            exit 1
+          fi
+
+      # ── Initialise Terraform ─────────────────────────────────────────────
+      # ── Initialise Terraform ─────────────────────────────────────────────
+      # The backend key encodes both org and repo so that state is fully
+      # isolated — concurrent runs for different repos never share a key.
+      # -reconfigure is safe because the key changes on every run.
+      - name: Terraform init
+        working-directory: src
+        run: |
+          terraform init -upgrade -reconfigure \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=manage-repos/${{ inputs.organization }}/${{ inputs.repository_name }}/terraform.tfstate" \
+            -backend-config="region=${{ vars.TF_STATE_REGION }}" \
+            -backend-config="dynamodb_table=${{ vars.TF_STATE_LOCK_TABLE }}" \
+            -backend-config="encrypt=true"
+
+      # ── Apply ────────────────────────────────────────────────────────────
+      # Sensitive values and per-run variables are injected via TF_VAR_*
+      # environment variables; never written to disk or passed as CLI flags.
+      # Static org-level config (owner, visibility, callers repo, etc.) is
+      # read from terraform.tfvars which is committed to this repository.
+      - name: Terraform apply
+        working-directory: src
+        env:
+          # Authentication — App credentials drive the app_auth provider block.
+          # The provider self-mints short-lived JWTs; no token is written to state.
+          TF_VAR_github_app_id: ${{ secrets.GH_APP_ID }}
+          TF_VAR_github_app_installation_id: ${{ steps.app-token.outputs.installation-id }}
+          TF_VAR_github_app_pem_file: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          # Dedicated [ENT]-Core-scoped token for data.http.caller_workflows.
+          TF_VAR_callers_repo_token: ${{ steps.callers-token.outputs.token }}
+          # Per-run inputs — override the stale values in terraform.tfvars.
+          TF_VAR_github_owner: ${{ inputs.organization }}
+          TF_VAR_repository_name: ${{ inputs.repository_name }}
+          TF_VAR_language: ${{ inputs.language }}
+          TF_VAR_language_version: ${{ inputs.language_version }}
+        run: terraform apply -auto-approve
+
+      # State is stored in S3 by the backend; no git commit step needed.
