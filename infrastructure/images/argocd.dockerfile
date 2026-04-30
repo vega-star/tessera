@@ -19,7 +19,7 @@ RUN apt-get update \
 # entrypoint can apply them without a runtime internet dependency.
 RUN curl -fsSL "${ARGOCD_MANIFESTS_URL}" -o /argocd-install.yaml
 
-COPY --chmod=0755 infrastructure/images/argocd/docker-entrypoint.sh /docker-entrypoint.sh
+COPY --chmod=0755 infrastructure/images/docker-entrypoint.sh /docker-entrypoint.sh
 
 # Expose the port-forwarded ArgoCD HTTPS endpoint
 EXPOSE 8080

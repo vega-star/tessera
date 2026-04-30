@@ -19,6 +19,7 @@ RUN apt-get update \
         ca-certificates \
         curl \
         git \
+        gh \
         python3 \
         python3-pip \
         python3-venv \
@@ -29,7 +30,19 @@ RUN apt-get update \
         unzip \
         zip \
         xz-utils \
+        jq \
     && rm -rf /var/lib/apt/lists/*
+
+# Install yq for YAML processing in CI workflows.
+RUN wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq &&\
+    chmod +x /usr/local/bin/yq
+
+# Install Docker to provision containers for testing and deployment actions.
+# This is required for actions that use Docker to build images, run tests in containers, or deploy to container platforms.
+RUN curl -fLo docker.tgz https://download.docker.com/linux/static/stable/x86_64/docker-20.10.8.tgz \
+   && tar zxvf docker.tgz \
+   && mv docker/* /usr/bin/ \
+   && rm -rf docker.tgz
 
 # Install Snyk CLI globally to support actions that use it for security scanning.
 RUN npm install -g snyk
@@ -63,5 +76,10 @@ RUN curl -sSL --location \
     && ln -s /opt/zaproxy/zap-baseline.py /usr/local/bin/zap-baseline.py \
     && ln -s /opt/zaproxy/zap.sh /usr/local/bin/zap.sh \
     && rm /tmp/zap.tar.gz
+
+# Add a non-root user to run the actions, as GitHub Actions runners do not run as root for security reasons.
+RUN adduser --disabled-password --gecos "" runner \
+   && usermod -aG docker runner
+USER runner
 
 CMD ["bash"]

@@ -6,6 +6,16 @@ SHELL := /bin/bash
 
 RUNNER_IMAGE ?= panoptes/general-runner:1.0
 
+# ─── Self-hosted runner ──────────────────────────────────────────────────────
+RUNNER_IMAGE_SH   ?= panoptes/self-hosted-runner:1.0
+RUNNER_DOCKERFILE ?= infrastructure/self-host/runner.dockerfile
+RUNNER_VERSION    ?= 2.334.0
+RUNNER_SHA256     ?= 048024cd2c848eb6f14d5646d56c13a4def2ae7ee3ad12122bee960c56f3d271
+RUNNER_CONTAINER  ?= panoptes-runner
+GITHUB_URL        ?= https://github.com/vega-star/panoptes
+RUNNER_NAME       ?= panoptes-local
+RUNNER_LABELS     ?= self-hosted,linux,panoptes
+
 MATRIX_WORKFLOW ?= .github/workflows/matrix-build/action.yml
 DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/caller.yml
 PYTHON_WORKFLOW ?= projects/python/.github/workflows/caller.yml
@@ -15,6 +25,7 @@ LOCAL_INFRA_MAKEFILE ?= local.mk
 
 .PHONY: help build rebuild image-shell image-remove \
 	sonar-start sonar-stop sonar-status sonar-logs \
+	runner-build runner-rebuild runner-start runner-stop runner-logs runner-status runner-shell \
 	list matrix matrix-dry matrix-artifacts \
 	dotnet dotnet-dry python python-dry java java-dry \
 	init workspace plan apply destroy output status pods services cluster-delete \
@@ -34,6 +45,16 @@ help:
 	@echo "  make sonar-stop           Stop SonarQube (preserves volumes)"
 	@echo "  make sonar-status         Show SonarQube container status"
 	@echo "  make sonar-logs           Tail SonarQube container logs"
+	@echo ""
+	@echo "Self-hosted runner targets"
+	@echo "  make runner-build       Build the self-hosted runner image (requires panoptes/general-runner:1.0)"
+	@echo "  make runner-rebuild     Rebuild the self-hosted runner image without cache"
+	@echo "  make runner-start       Register and start the runner (requires RUNNER_TOKEN=<token>)"
+	@echo "                          GITHUB_URL controls scope: org URL → org token, repo URL → repo token"
+	@echo "  make runner-stop        Stop and deregister the runner container"
+	@echo "  make runner-logs        Tail runner container logs"
+	@echo "  make runner-status      Show runner container status"
+	@echo "  make runner-shell       Open a shell inside the running runner container"
 	@echo ""
 	@echo "Act targets"
 	@echo "  make list             List jobs from matrix workflow"
@@ -76,6 +97,56 @@ image-shell:
 
 image-remove:
 	$(DOCKER) rmi $(RUNNER_IMAGE)
+
+runner-build: build
+	$(DOCKER) build \
+	  --build-arg BASE_IMAGE=$(RUNNER_IMAGE) \
+	  --build-arg RUNNER_VERSION=$(RUNNER_VERSION) \
+	  --build-arg RUNNER_SHA256=$(RUNNER_SHA256) \
+	  -t $(RUNNER_IMAGE_SH) \
+	  -f $(RUNNER_DOCKERFILE) \
+	  infrastructure/self-host
+
+runner-rebuild: build
+	$(DOCKER) build --no-cache \
+	  --build-arg BASE_IMAGE=$(RUNNER_IMAGE) \
+	  --build-arg RUNNER_VERSION=$(RUNNER_VERSION) \
+	  --build-arg RUNNER_SHA256=$(RUNNER_SHA256) \
+	  -t $(RUNNER_IMAGE_SH) \
+	  -f $(RUNNER_DOCKERFILE) \
+	  infrastructure/self-host
+
+runner-start:
+	@[ -n "$(RUNNER_TOKEN)" ] || { \
+	  echo "ERROR: RUNNER_TOKEN is not set."; \
+	  echo "  Get one from: GitHub → repo Settings → Actions → Runners → New self-hosted runner"; \
+	  echo "  Then run: make runner-start RUNNER_TOKEN=<token>"; \
+	  exit 1; }
+	$(DOCKER) network create local 2>/dev/null || true
+	$(DOCKER) run -d \
+	  --name $(RUNNER_CONTAINER) \
+	  --network local \
+	  --restart unless-stopped \
+	  -v /var/run/docker.sock:/var/run/docker.sock \
+	  -e GITHUB_URL=$(GITHUB_URL) \
+	  -e RUNNER_TOKEN=$(RUNNER_TOKEN) \
+	  -e RUNNER_NAME=$(RUNNER_NAME) \
+	  -e RUNNER_LABELS=$(RUNNER_LABELS) \
+	  $(RUNNER_IMAGE_SH)
+	@echo "Runner started. Tail logs: make runner-logs"
+
+runner-stop:
+	$(DOCKER) stop $(RUNNER_CONTAINER) 2>/dev/null || true
+	$(DOCKER) rm   $(RUNNER_CONTAINER) 2>/dev/null || true
+
+runner-logs:
+	$(DOCKER) logs -f $(RUNNER_CONTAINER)
+
+runner-status:
+	$(DOCKER) ps --filter name=$(RUNNER_CONTAINER) --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+
+runner-shell:
+	$(DOCKER) exec -it $(RUNNER_CONTAINER) bash
 
 sonar-start:
 	$(COMPOSE) -f $(COMPOSE_FILE) up -d --wait sonarqube
