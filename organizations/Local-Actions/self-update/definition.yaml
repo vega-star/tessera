@@ -1,0 +1,29 @@
+# Maps languages to their required caller workflows.
+#
+# Structure:
+# - 'all': Callers that apply to ALL languages (always included).
+# - 'default': Fallback callers for languages not explicitly defined.
+# - 'languages.<lang>': Language-specific callers (overrides default if present).
+#
+# Resolution order: all + (languages[lang] OR default)
+
+
+# [?] All repositories should include 'self-update.yml' to enable automatic updates of caller workflows.
+#     This ensures that any improvements or fixes to the action are propagated to all repos without manual intervention.
+all:
+  - self-update.yml
+
+# [?] Values below are the default callers for any language not explicitly defined.
+#     Note that specific solutions may require different sets of workflows.
+#     This serves both as a fallback and a template.
+default:
+  - deploy-dev.yml
+  - deploy-release.yml
+
+# [?] Empty values like `dotnet:` are intended due to `default` usage.
+#     Languages can be added without needing to update the action code, just by defining new keys and caller lists here.
+languages:
+  dotnet:
+  java:
+  node:
+  python:

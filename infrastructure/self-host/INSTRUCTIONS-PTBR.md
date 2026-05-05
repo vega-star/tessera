@@ -1,10 +1,9 @@
 # GitHub Actions Runner Self-hosted — Instruções de Configuração
 
 Este documento é um **módulo independente** para construir e configurar uma imagem
-semi-permanente de runner *self-hosted* do GitHub Actions. Pode ser integrado a
-qualquer projeto.
+semi-permanente de runner *self-hosted* do GitHub Actions.
 
-A **imagem do runner *self-hosted*** é construída a partir do arquivo
+A **imagem do runner *self-hosted*** pode ser construída a partir do arquivo
 [`runner.dockerfile`](runner.dockerfile), que estende uma imagem base com ferramentas
 de CI/CD e baixa automaticamente os binários do GitHub Actions runner durante o build.
 
