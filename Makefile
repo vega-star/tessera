@@ -172,25 +172,25 @@ matrix-dry:
 matrix-artifacts: matrix
 
 dotnet:
-	$(ACT) push -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env
+	$(ACT) workflow_dispatch -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env
 
 dotnet-dry:
-	$(ACT) push -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env -n
+	$(ACT) workflow_dispatch -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env -n
 
 python:
-	$(ACT) push -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env
+	$(ACT) workflow_dispatch -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env
 
 python-dry:
-	$(ACT) push -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env -n
+	$(ACT) workflow_dispatch -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env -n
 
 java:
-	$(ACT) push -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env
+	$(ACT) workflow_dispatch -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env
 
 java-medium:
-	$(ACT) push -W projects/java-medium/.github/workflows/local-deploy-dev.yml --var-file projects/java-medium/repo.env
+	$(ACT) workflow_dispatch -W projects/java-medium/.github/workflows/local-deploy-dev.yml --var-file projects/java-medium/repo.env
 
 java-dry:
-	$(ACT) push -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env -n
+	$(ACT) workflow_dispatch -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env -n
 
 clean:
 	rm -rf $(ARTIFACT_DIR)
