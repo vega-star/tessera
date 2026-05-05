@@ -1,0 +1,32 @@
+name: Self Update (Local)
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches:
+      - main
+      - unstable
+    paths:
+      - 'organizations/Local-Core/reusable-callers/.github/workflows/**'
+      - 'organizations/Local-Actions/self-update-local/**'
+
+run-name: Self Update (Local) triggered by ${{ github.event_name }}
+
+jobs:
+  sync-callers:
+    name: Sync Caller Workflows
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Self Update (Local)
+        uses: ./organizations/Local-Actions/self-update-local
+        with:
+          language: ${{ vars.LANGUAGE }}
+          project-dir: ${{ vars.PROJECT_DIR }}

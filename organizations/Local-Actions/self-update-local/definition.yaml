@@ -1,0 +1,30 @@
+# Maps languages to their required caller workflows.
+#
+# Structure:
+# - 'all': Callers that apply to ALL languages (always included).
+# - 'default': Fallback callers for languages not explicitly defined.
+# - 'languages.<lang>': Language-specific callers (overrides default if present).
+#
+# Resolution order: all + (languages[lang] OR default)
+
+
+# [?] All projects should include 'local-self-update.yml' to enable automatic
+#     sync of caller workflows whenever reusable-callers is updated.
+#     This ensures improvements propagate across all projects without manual copying.
+all:
+  - local-self-update.yml
+
+# [?] Values below are the default callers for any language not explicitly defined.
+#     These provide the standard local CI/CD pipeline.
+default:
+  - local-deploy-dev.yml
+  - local-deploy-release.yml
+
+# [?] Empty values like `dotnet:` are intentional — they fall back to `default`.
+#     Add language-specific overrides here only when a project needs a different
+#     set of callers than the default.
+languages:
+  dotnet:
+  java:
+  node:
+  python:

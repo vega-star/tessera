@@ -23,12 +23,13 @@ Create the standard project layout under `projects/<project>/`:
 ```
 projects/<project>/
 ├── .github/
-│   └── workflows/      ← directory only, caller.yml added in Step 3
+│   └── workflows/      ← directory only, callers added in Step 3
 ├── src/
 │   └── <package>/
 │       └── __init__.py
 ├── tests/
 │   └── test_<package>.py
+├── repo.env            ← repository-level variables (Step 2)
 └── pyproject.toml
 ```
 
@@ -40,6 +41,7 @@ projects/<project>/
 ├── src/
 │   ├── main/java/io/panoptes/
 │   └── test/java/io/panoptes/
+├── repo.env
 └── pom.xml
 ```
 
@@ -51,68 +53,60 @@ projects/<project>/
 ├── src/<ProjectName>/
 │   ├── <ProjectName>.csproj
 │   └── Program.cs
-└── tests/<ProjectName>.Tests/
-    └── <ProjectName>.Tests.csproj
+├── tests/<ProjectName>.Tests/
+│   └── <ProjectName>.Tests.csproj
+├── repo.env
+└── <ProjectName>.sln
 ```
 
 ---
 
-## Step 2 — Create the caller in `organizations/Local-Core/reusable-callers/`
+## Step 2 — Create `repo.env`
 
-Create a real file at `organizations/Local-Core/reusable-callers/test-<project>/action.yml`.
-This is the **source of truth**. The project will hold only a symlink to it.
+Every project must have a `repo.env` at its root. This file simulates GitHub
+repository variables (`vars.*`) when running locally with Act.
 
-```yaml
-name: Build <Project> Project
+```env
+# Repository-level variables that simulate GitHub repository vars (vars.*) in Act.
+# Loaded via --var-file when running with Act. See Makefile targets.
 
-on:
-  push:
-    paths:
-      - "projects/<project>/**"
-      - "organizations/Local-Actions/build-<lang>/**"
-      - "organizations/Local-Core/reusable-workflows/**"
-  pull_request:
-    paths:
-      - "projects/<project>/**"
-      - "organizations/Local-Actions/build-<lang>/**"
-      - "organizations/Local-Core/reusable-workflows/**"
-
-jobs:
-  build:
-    uses: ./organizations/Local-Core/reusable-workflows/ci/action.yml
-    with:
-      language: <lang>
-      project_dir: projects/<project>
+LANGUAGE=<lang>
+LANGUAGE_VERSION=<version>
+PROJECT_DIR=projects/<project>
 ```
 
-For **.NET**, also pass:
-```yaml
-      dotnet_project_path: src/<ProjectName>/<ProjectName>.csproj
-      dotnet_test_project_path: tests/<ProjectName>.Tests/<ProjectName>.Tests.csproj
-```
+Examples by language:
+
+| Language | `LANGUAGE` | `LANGUAGE_VERSION` |
+|---|---|---|
+| .NET | `dotnet` | `8.0` |
+| Java | `java` | `21` |
+| Python | `python` | `3.12` |
 
 ---
 
-## Step 3 — Create the symlink in the project's `.github/workflows/` folder
+## Step 3 — Copy caller workflows into the project
 
-## Step 3 — Create the symlink in the project's `.github/workflows/` folder
-
-The project must **not** contain a copy of the caller. Create a symlink instead:
+Projects receive generic caller workflows from
+`organizations/Local-Core/reusable-callers/.github/workflows/`. Copy each caller
+into the project's `.github/workflows/` directory:
 
 ```sh
 mkdir -p projects/<project>/.github/workflows
-ln -s ../../../../organizations/Local-Core/reusable-callers/test-<project>/action.yml \
-      projects/<project>/.github/workflows/caller.yml
+
+for f in organizations/Local-Core/reusable-callers/.github/workflows/*.yml; do
+  cp "$f" "projects/<project>/.github/workflows/$(basename $f)"
+done
 ```
 
-Verify the link resolves correctly:
+Verify the files are present:
 ```sh
-ls -la projects/<project>/.github/workflows/caller.yml
-# Expected: caller.yml -> ../../../../organizations/Local-Core/reusable-callers/test-<project>/action.yml
-
-cat projects/<project>/.github/workflows/caller.yml
-# Should print the caller content without errors
+ls projects/<project>/.github/workflows/
+# Expected: local-deploy-dev.yml  local-deploy-release.yml  local-self-update.yml
 ```
+
+> These copies are kept in sync automatically by `self-update-local` whenever
+> a canonical caller is updated. See `organizations/Local-Actions/self-update-local/`.
 
 ---
 
@@ -134,17 +128,34 @@ For **.NET**, also include:
 
 ---
 
-## Step 5 — Verify locally with Act
+## Step 5 — Add Makefile targets
 
-Run the new project workflow in isolation using `make` or `act` directly:
+Add per-project `make` targets so developers can run the project workflow in
+isolation. Open the root `Makefile` and add:
+
+```makefile
+<PROJECT>_WORKFLOW ?= projects/<project>/.github/workflows/local-deploy-dev.yml
+
+<project>:
+	$(ACT) push -W $(<PROJECT>_WORKFLOW) --var-file projects/<project>/repo.env
+
+<project>-dry:
+	$(ACT) push -W $(<PROJECT>_WORKFLOW) --var-file projects/<project>/repo.env -n
+```
+
+---
+
+## Step 6 — Verify locally with Act
+
+Run the new project workflow in isolation:
 
 ```sh
-# Via Makefile (if a target exists)
+# Via Makefile target (after Step 5)
 make <project>
 
 # Or directly with act
-act push --workflows projects/<project>/.github/workflows/caller.yml \
-         --artifact-server-path .outputs
+act push -W projects/<project>/.github/workflows/local-deploy-dev.yml \
+         --var-file projects/<project>/repo.env
 ```
 
 Confirm the job succeeds and the build artifact appears under `.outputs/`.
@@ -154,7 +165,9 @@ Confirm the job succeeds and the build artifact appears under `.outputs/`.
 ## Checklist
 
 - [ ] Project directory scaffolded under `projects/<project>/`
-- [ ] `organizations/Local-Core/reusable-callers/test-<project>/action.yml` created (real file)
-- [ ] `projects/<project>/.github/workflows/caller.yml` is a symlink to the caller above
+- [ ] `projects/<project>/repo.env` created with `LANGUAGE`, `LANGUAGE_VERSION`, `PROJECT_DIR`
+- [ ] `projects/<project>/.github/workflows/` contains all three `local-*.yml` callers
 - [ ] New entry added to the matrix in `.github/workflows/matrix-build/action.yml`
+- [ ] Makefile targets added for the new project
 - [ ] Local Act run passes and artifact is present in `.outputs/`
+

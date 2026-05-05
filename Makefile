@@ -17,9 +17,9 @@ RUNNER_NAME       ?= panoptes-local
 RUNNER_LABELS     ?= self-hosted,linux,panoptes
 
 MATRIX_WORKFLOW ?= .github/workflows/matrix-build/action.yml
-DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/caller.yml
-PYTHON_WORKFLOW ?= projects/python/.github/workflows/caller.yml
-JAVA_WORKFLOW ?= projects/java/.github/workflows/caller.yml
+DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/local-deploy-dev.yml
+PYTHON_WORKFLOW ?= projects/python/.github/workflows/local-deploy-dev.yml
+JAVA_WORKFLOW   ?= projects/java/.github/workflows/local-deploy-dev.yml
 LOCAL_INFRA_DIR ?= infrastructure/local
 LOCAL_INFRA_MAKEFILE ?= local.mk
 
@@ -172,25 +172,25 @@ matrix-dry:
 matrix-artifacts: matrix
 
 dotnet:
-	$(ACT) push -W $(DOTNET_WORKFLOW)
+	$(ACT) push -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env
 
 dotnet-dry:
-	$(ACT) push -W $(DOTNET_WORKFLOW) -n
+	$(ACT) push -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env -n
 
 python:
-	$(ACT) push -W $(PYTHON_WORKFLOW)
+	$(ACT) push -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env
 
 python-dry:
-	$(ACT) push -W $(PYTHON_WORKFLOW) -n
+	$(ACT) push -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env -n
 
 java:
-	$(ACT) push -W $(JAVA_WORKFLOW)
+	$(ACT) push -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env
 
 java-medium:
-	$(ACT) push -W projects/java-medium/.github/workflows/caller.yml --var project_dir=projects/java-medium
+	$(ACT) push -W projects/java-medium/.github/workflows/local-deploy-dev.yml --var-file projects/java-medium/repo.env
 
 java-dry:
-	$(ACT) push -W $(JAVA_WORKFLOW) -n
+	$(ACT) push -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env -n
 
 clean:
 	rm -rf $(ARTIFACT_DIR)

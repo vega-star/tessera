@@ -16,5 +16,6 @@ mvn -B -ntp verify
 ## Run workflow with Act
 
 ```bash
-act push -W projects/java-medium/.github/workflows/caller.yml
+act push -W projects/java-medium/.github/workflows/local-deploy-dev.yml \
+         --var-file projects/java-medium/repo.env
 ```

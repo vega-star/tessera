@@ -1,32 +1,30 @@
-name: Deploy Dev
+name: Local — Deploy Dev
 
 permissions:
   contents: read
-  pull-requests: write
 
 on:
   workflow_dispatch:
 
-run-name: Deploy Dev via ${{ github.event_name }}
+run-name: Local Deploy Dev via ${{ github.event_name }}
 
 jobs:
   # Build artifact and run static tests
   build:
     name: Build
-    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/ci.yml
+    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml
     secrets: inherit
     with:
       language: ${{ vars.LANGUAGE }}
       language-version: ${{ vars.LANGUAGE_VERSION }}
+      project-dir: ${{ vars.PROJECT_DIR }}
 
-  # Deploy on DEV environment
-  deploy-dev:
-    name: Deploy DEV
-    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/cd.yml
+  # Deploy to local Kubernetes cluster
+  deploy:
+    name: Deploy
+    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-cd.yml
     secrets: inherit
     needs: build
     with:
-      image-name: "${{ vars.IMAGE_NAME }}"
-      image-tag: "${{ needs.build.outputs.image-tag }}"
-      aws-region: "${{ vars.AWS_REGION }}"
-      environment: DEV
+      artifact-name: ${{ needs.build.outputs.artifact-name }}
+      project-key: ${{ needs.build.outputs.project-key }}

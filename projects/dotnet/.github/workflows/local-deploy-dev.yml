@@ -1,0 +1,30 @@
+name: Local — Deploy Dev
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+run-name: Local Deploy Dev via ${{ github.event_name }}
+
+jobs:
+  # Build artifact and run static tests
+  build:
+    name: Build
+    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml
+    secrets: inherit
+    with:
+      language: ${{ vars.LANGUAGE }}
+      language-version: ${{ vars.LANGUAGE_VERSION }}
+      project-dir: ${{ vars.PROJECT_DIR }}
+
+  # Deploy to local Kubernetes cluster
+  deploy:
+    name: Deploy
+    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-cd.yml
+    secrets: inherit
+    needs: build
+    with:
+      artifact-name: ${{ needs.build.outputs.artifact-name }}
+      project-key: ${{ needs.build.outputs.project-key }}
