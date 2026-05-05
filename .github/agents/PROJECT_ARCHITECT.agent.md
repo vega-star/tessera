@@ -20,6 +20,8 @@ Each project lives under `projects/<project-name>/` and is fully self-contained
 The CI pipeline is shared and centrally managed — projects never define their own
 CI logic; they use canonical caller templates from `organizations/Local-Core/reusable-callers/`.
 
+The projects are all lightweight and serve as examples of how to onboard different technologies into the monorepo. They are not intended to be fully-fledged applications, but rather templates and samples.
+
 ---
 
 ## Project Structure Convention
@@ -39,6 +41,8 @@ projects/
 
 Workflow files are **copies**, not symlinks. They are distributed by `self-update-local`
 and kept in sync whenever `organizations/Local-Core/reusable-callers/` is updated.
+
+This is to better represent a real enterprise environment, where projects are siloed at repository-level content and cannot rely on symlinks or shared file references similar to a local-based strategy. It also allows for project-specific overrides if necessary, while still maintaining a clear source of truth.
 
 ---
 

@@ -1,0 +1,9 @@
+# Only templates and lightweight projects should be included in the source
+# Import projects like submodules, or add your own project folders here
+# This is to prevent a heavy git history and large repository size
+# which can lead to difficulties in managing the repository.
+
+*-heavy/
+*-medium/
+
+# Add specific projects/prefixes here if needed
