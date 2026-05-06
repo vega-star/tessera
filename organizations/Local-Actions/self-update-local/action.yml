@@ -29,8 +29,8 @@ runs:
       run: |
         LANG_KEY=$(echo "$LANGUAGE" | tr '[:upper:]' '[:lower:]')
 
-        # Check if language is known
-        if ! yq -e ".languages[\"$LANG_KEY\"]" "$DEFINITION" > /dev/null 2>&1; then
+        # Check if language is known (use has() — language values are intentionally null in definition.yaml)
+        if ! yq -e ".languages | has(\"$LANG_KEY\")" "$DEFINITION" > /dev/null 2>&1; then
           SUPPORTED=$(yq '.languages | keys | .[]' "$DEFINITION" | tr '\n' ' ')
           echo "::error::Language '$LANG_KEY' is not defined in definition.yaml. Supported: $SUPPORTED"
           exit 1

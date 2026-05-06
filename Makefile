@@ -27,7 +27,8 @@ LOCAL_INFRA_MAKEFILE ?= local.mk
 	sonar-start sonar-stop sonar-status sonar-logs \
 	runner-build runner-rebuild runner-start runner-stop runner-logs runner-status runner-shell \
 	list matrix matrix-dry matrix-artifacts \
-	dotnet dotnet-dry python python-dry java java-dry \
+	dotnet dotnet-dry python python-dry java java-dry java-medium \
+	self-update self-update-dotnet self-update-java self-update-java-medium self-update-python \
 	init workspace plan apply destroy output status pods services cluster-delete \
 	clean
 
@@ -67,6 +68,13 @@ help:
 	@echo "  make python-dry       Dry-run python workflow"
 	@echo "  make java             Run java workflow"
 	@echo "  make java-dry         Dry-run java workflow"
+	@echo ""
+	@echo "Self-update targets"
+	@echo "  make self-update                Sync caller workflows in all projects (sequential)"
+	@echo "  make self-update-dotnet         Sync caller workflows in projects/dotnet"
+	@echo "  make self-update-java           Sync caller workflows in projects/java"
+	@echo "  make self-update-java-medium    Sync caller workflows in projects/java-medium"
+	@echo "  make self-update-python         Sync caller workflows in projects/python"
 	@echo ""
 	@echo "Local infrastructure targets"
 	@echo "  make init             Initialize local Terraform"
@@ -191,6 +199,45 @@ java-medium:
 
 java-dry:
 	$(ACT) workflow_dispatch -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env -n
+
+CALLERS_SOURCE ?= organizations/Local-Core/reusable-callers/.github/workflows
+
+# Sync callers from the canonical source into a project directory.
+# Uses the same logic as the "self-update" workflow.
+# Usage: $(call sync-callers,projects/<project>)
+define sync-callers
+	@PROJECT_DIR=$(1); \
+	SOURCE=$(CALLERS_SOURCE); \
+	UPDATED=0; \
+	for src in $$SOURCE/*.yml; do \
+	  caller=$$(basename $$src); \
+	  dst=$$PROJECT_DIR/.github/workflows/$$caller; \
+	  if [ ! -f "$$dst" ] || ! cmp -s "$$src" "$$dst"; then \
+	    cp "$$src" "$$dst"; \
+	    echo "  updated: $$dst"; \
+	    UPDATED=$$((UPDATED+1)); \
+	  fi; \
+	done; \
+	if [ $$UPDATED -eq 0 ]; then echo "  $(1): all callers up to date"; fi
+endef
+
+self-update-dotnet:
+	@echo "Syncing callers → projects/dotnet"
+	$(call sync-callers,projects/dotnet)
+
+self-update-java:
+	@echo "Syncing callers → projects/java"
+	$(call sync-callers,projects/java)
+
+self-update-java-medium:
+	@echo "Syncing callers → projects/java-medium"
+	$(call sync-callers,projects/java-medium)
+
+self-update-python:
+	@echo "Syncing callers → projects/python"
+	$(call sync-callers,projects/python)
+
+self-update: self-update-dotnet self-update-java self-update-java-medium self-update-python
 
 clean:
 	rm -rf $(ARTIFACT_DIR)
