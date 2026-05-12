@@ -6,9 +6,9 @@ SHELL := /bin/bash
 
 RUNNER_IMAGE ?= panoptes/general-runner:1.0
 
-# ─── Self-hosted runner ──────────────────────────────────────────────────────
+# Self-hosted runner
 RUNNER_IMAGE_SH   ?= panoptes/self-hosted-runner:1.0
-RUNNER_DOCKERFILE ?= infrastructure/self-host/runner.dockerfile
+RUNNER_DOCKERFILE ?= infrastructure/runners/self-host/runner.dockerfile
 RUNNER_VERSION    ?= 2.334.0
 RUNNER_SHA256     ?= 048024cd2c848eb6f14d5646d56c13a4def2ae7ee3ad12122bee960c56f3d271
 RUNNER_CONTAINER  ?= panoptes-runner
@@ -20,8 +20,14 @@ MATRIX_WORKFLOW ?= .github/workflows/matrix-build/action.yml
 DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/local-deploy-dev.yml
 PYTHON_WORKFLOW ?= projects/python/.github/workflows/local-deploy-dev.yml
 JAVA_WORKFLOW   ?= projects/java/.github/workflows/local-deploy-dev.yml
-LOCAL_INFRA_DIR ?= infrastructure/local
+LOCAL_INFRA_DIR ?= infrastructure/clusters/local
 LOCAL_INFRA_MAKEFILE ?= local.mk
+
+# ARC (Actions Runner Controller)
+LOCAL_ARC_DIR ?= infrastructure/runners/arc/local
+LOCAL_ARC_MAKEFILE ?= arc.mk
+ARC_ENT_DIR ?= infrastructure/runners/arc/enterprise
+ARC_ENT_MAKEFILE ?= arc.mk
 
 .PHONY: help build rebuild image-shell image-remove \
 	sonar-start sonar-stop sonar-status sonar-logs \
@@ -30,6 +36,8 @@ LOCAL_INFRA_MAKEFILE ?= local.mk
 	dotnet dotnet-dry python python-dry java java-dry java-medium \
 	self-update self-update-dotnet self-update-java self-update-java-medium self-update-python \
 	init workspace plan apply destroy output status pods services cluster-delete \
+	arc-init arc-plan arc-apply arc-destroy arc-output arc-status arc-runners arc-logs \
+	arc-ent-init arc-ent-plan arc-ent-apply arc-ent-destroy arc-ent-output \
 	clean
 
 help:
@@ -88,12 +96,39 @@ help:
 	@echo "  make services         Show local panoptes services"
 	@echo "  make cluster-delete   Delete local kind cluster"
 	@echo ""
+	@echo "Local ARC targets (Actions Runner Controller on kind)"
+	@echo "  Prerequisite: export TF_VAR_github_token=<PAT>"
+	@echo "  make arc-init         Initialize local-arc Terraform"
+	@echo "  make arc-plan         Plan local ARC deployment"
+	@echo "  make arc-apply        Deploy ARC onto the local kind cluster"
+	@echo "  make arc-destroy      Remove ARC from the local cluster"
+	@echo "  make arc-output       Show local-arc Terraform outputs"
+	@echo "  make arc-status       Show ARC Helm releases on the local cluster"
+	@echo "  make arc-runners      Show runner pods"
+	@echo "  make arc-logs         Tail ARC controller logs"
+	@echo ""
+	@echo "Enterprise ARC targets (Actions Runner Controller on any cluster)"
+	@echo "  Prerequisite: export TF_VAR_github_token=<PAT> (or app vars)"
+	@echo "  make arc-ent-init     Initialize arc Terraform"
+	@echo "  make arc-ent-plan     Plan enterprise ARC deployment"
+	@echo "  make arc-ent-apply    Deploy ARC onto the target Kubernetes cluster"
+	@echo "  make arc-ent-destroy  Remove ARC from the target cluster"
+	@echo "  make arc-ent-output   Show arc Terraform outputs"
+	@echo ""
 	@echo "Utility"
 	@echo "  make clean            Remove local artifact output directory"
 
+# - Wrappers to call into sub-Makefiles for local modules.
 init workspace plan apply destroy output status pods services cluster-delete:
 	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
 
+arc-init arc-plan arc-apply arc-destroy arc-output arc-status arc-runners arc-logs:
+	$(MAKE) -C $(LOCAL_ARC_DIR) -f $(LOCAL_ARC_MAKEFILE) $@
+
+arc-ent-init arc-ent-plan arc-ent-apply arc-ent-destroy arc-ent-output:
+	$(MAKE) -C $(ARC_ENT_DIR) -f $(ARC_ENT_MAKEFILE) $(subst arc-ent-,arc-,$@)
+
+# - Root-level commands
 build:
 	$(COMPOSE) -f $(COMPOSE_FILE) --profile build build
 
@@ -113,7 +148,7 @@ runner-build: build
 	  --build-arg RUNNER_SHA256=$(RUNNER_SHA256) \
 	  -t $(RUNNER_IMAGE_SH) \
 	  -f $(RUNNER_DOCKERFILE) \
-	  infrastructure/self-host
+	  infrastructure/runners/self-host
 
 runner-rebuild: build
 	$(DOCKER) build --no-cache \
@@ -122,7 +157,7 @@ runner-rebuild: build
 	  --build-arg RUNNER_SHA256=$(RUNNER_SHA256) \
 	  -t $(RUNNER_IMAGE_SH) \
 	  -f $(RUNNER_DOCKERFILE) \
-	  infrastructure/self-host
+	  infrastructure/runners/self-host
 
 runner-start:
 	@[ -n "$(RUNNER_TOKEN)" ] || { \
