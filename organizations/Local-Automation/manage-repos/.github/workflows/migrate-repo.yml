@@ -1,0 +1,160 @@
+name: Migrate Repository
+description: "Merge a source repository's history into a Terraform-provisioned target repository, preserving all managed scaffolding (.github/**, helm/**)."
+author: vega-star
+
+on:
+  workflow_dispatch:
+    inputs:
+      organization:
+        description: "Target GitHub organization (must match the repository created via 'Create Repository')"
+        required: true
+        type: choice
+        options:
+          - [ENT]-Sandbox
+          - [ENT]-Core
+          - [ENT]-Actions
+      repository_name:
+        description: "Target repository name — must already exist (e.g. [ent]-java-api)"
+        required: true
+        type: string
+      source_type:
+        description: "Source repository platform"
+        required: true
+        type: choice
+        options:
+          - github
+          - azure-devops
+
+      source_organization:
+        description: "[github] Source GitHub organization — leave blank when using source_repo_url"
+        required: false
+        type: string
+        default: ""
+      source_repository:
+        description: "[github] Source repository name within source_organization"
+        required: false
+        type: string
+        default: ""
+      source_repo_url:
+        description: "[github] Full HTTPS source URL — used only when source_organization + source_repository are not provided"
+        required: false
+        type: string
+        default: ""
+
+      ado_organization:
+        description: "[azure-devops] Azure DevOps organization name (e.g. contoso)"
+        required: false
+        type: string
+        default: ""
+      ado_project:
+        description: "[azure-devops] Azure DevOps project name"
+        required: false
+        type: string
+        default: ""
+      ado_repository:
+        description: "[azure-devops] Repository name inside the project"
+        required: false
+        type: string
+        default: ""
+
+      source_branch:
+        description: "Branch to migrate from the source repository"
+        required: false
+        type: string
+        default: "main"
+      target_branch:
+        description: "Branch in the target repository to receive the merged result"
+        required: false
+        type: string
+        default: "main"
+
+run-name: "Migrate Repository - ${{ inputs.repository_name }} (${{ inputs.organization }}) from ${{ inputs.source_type }}"
+
+jobs:
+  migrate-repo:
+    name: "Migrate Repository"
+    runs-on: ubuntu-latest
+    concurrency:
+      # Scoped to the target repo to prevent two migration runs from racing
+      # on the same branch.  cancel-in-progress is false so a queued run
+      # always completes after the current one rather than being dropped.
+      group: migrate-${{ inputs.organization }}-${{ inputs.repository_name }}
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Generate GitHub App token (target org)
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.organization }}
+
+      - name: Generate GitHub App token (source org)
+        id: source-token
+        if: inputs.source_type == 'github' && inputs.source_organization != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.source_organization }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate source inputs
+        run: |
+          if [[ "${{ inputs.source_type }}" == "github" ]]; then
+            if [[ -n "${{ inputs.source_organization }}" && -n "${{ inputs.source_repository }}" ]]; then
+              echo "Source mode: GitHub enterprise (${{ inputs.source_organization }}/${{ inputs.source_repository }})"
+            elif [[ -n "${{ inputs.source_repo_url }}" ]]; then
+              echo "Source mode: GitHub external URL"
+            else
+              echo "::error::For source_type=github provide (source_organization + source_repository) or source_repo_url."
+              exit 1
+            fi
+          elif [[ "${{ inputs.source_type }}" == "azure-devops" ]]; then
+            if [[ -z "${{ inputs.ado_organization }}" || -z "${{ inputs.ado_project }}" || -z "${{ inputs.ado_repository }}" ]]; then
+              echo "::error::For source_type=azure-devops ado_organization, ado_project, and ado_repository are all required."
+              exit 1
+            fi
+            echo "Source mode: Azure DevOps (${{ inputs.ado_organization }}/${{ inputs.ado_project }}/${{ inputs.ado_repository }})"
+          fi
+
+      - name: Resolve GitHub source URL
+        id: source
+        if: inputs.source_type == 'github'
+        run: |
+          if [[ -n "${{ inputs.source_organization }}" && -n "${{ inputs.source_repository }}" ]]; then
+            echo "url=https://x-access-token:${{ steps.source-token.outputs.token }}@github.com/${{ inputs.source_organization }}/${{ inputs.source_repository }}.git" >> "$GITHUB_OUTPUT"
+            echo "label=${{ inputs.source_organization }}/${{ inputs.source_repository }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=${{ inputs.source_repo_url }}" >> "$GITHUB_OUTPUT"
+            echo "label=${{ inputs.source_repo_url }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Migrate repository (GitHub)
+        if: inputs.source_type == 'github'
+        env:
+          TARGET_REPO_URL: "https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/${{ inputs.organization }}/${{ inputs.repository_name }}.git"
+          SOURCE_REPO_URL: ${{ steps.source.outputs.url }}
+          SOURCE_BRANCH:   ${{ inputs.source_branch }}
+          TARGET_BRANCH:   ${{ inputs.target_branch }}
+          MIGRATION_LABEL: ${{ steps.source.outputs.label }}
+        run: bash src/scripts/migrate-repo.sh
+
+      - name: Migrate repository (Azure DevOps)
+        if: inputs.source_type == 'azure-devops'
+        env:
+          TARGET_REPO_URL: "https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/${{ inputs.organization }}/${{ inputs.repository_name }}.git"
+          ADO_ORG:         ${{ inputs.ado_organization }}
+          ADO_PROJECT:     ${{ inputs.ado_project }}
+          ADO_REPO:        ${{ inputs.ado_repository }}
+          ADO_PAT:         ${{ secrets.ADO_PAT }}
+          SOURCE_BRANCH:   ${{ inputs.source_branch }}
+          TARGET_BRANCH:   ${{ inputs.target_branch }}
+        run: bash src/scripts/migrate-repo-ado.sh
+
