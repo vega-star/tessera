@@ -68,7 +68,7 @@ jobs:
         with:
           client-id: ${{ secrets.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
-          owner: [ENT]-Core
+          owner: "[ENT]-Core"
 
       # ── Checkout ────────────────────────────────────────────────────────
       - name: Checkout repository
@@ -112,7 +112,6 @@ jobs:
             exit 1
           fi
 
-      # ── Initialise Terraform ─────────────────────────────────────────────
       # ── Initialise Terraform ─────────────────────────────────────────────
       # The backend key encodes both org and repo so that state is fully
       # isolated — concurrent runs for different repos never share a key.
