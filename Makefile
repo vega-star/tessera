@@ -25,7 +25,7 @@ LOCAL_INFRA_MAKEFILE ?= local.mk
 
 # ARC (Actions Runner Controller)
 LOCAL_ARC_DIR ?= infrastructure/runners/arc/local
-LOCAL_ARC_MAKEFILE ?= arc.mk
+LOCAL_ARC_MAKEFILE ?= local-arc.mk
 ARC_ENT_DIR ?= infrastructure/runners/arc/enterprise
 ARC_ENT_MAKEFILE ?= arc.mk
 
@@ -36,8 +36,9 @@ ARC_ENT_MAKEFILE ?= arc.mk
 	dotnet dotnet-dry python python-dry java java-dry java-medium \
 	self-update self-update-dotnet self-update-java self-update-java-medium self-update-python \
 	init workspace plan apply destroy output status pods services cluster-delete \
-	arc-init arc-plan arc-apply arc-destroy arc-output arc-status arc-runners arc-logs \
-	arc-ent-init arc-ent-plan arc-ent-apply arc-ent-destroy arc-ent-output \
+	arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output \
+	arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster \
+	arc-init arc-plan arc-apply arc-destroy arc-output \
 	clean
 
 help:
@@ -98,22 +99,24 @@ help:
 	@echo ""
 	@echo "Local ARC targets (Actions Runner Controller on kind)"
 	@echo "  Prerequisite: export TF_VAR_github_token=<PAT>"
-	@echo "  make arc-init         Initialize local-arc Terraform"
-	@echo "  make arc-plan         Plan local ARC deployment"
-	@echo "  make arc-apply        Deploy ARC onto the local kind cluster"
-	@echo "  make arc-destroy      Remove ARC from the local cluster"
-	@echo "  make arc-output       Show local-arc Terraform outputs"
-	@echo "  make arc-status       Show ARC Helm releases on the local cluster"
-	@echo "  make arc-runners      Show runner pods"
-	@echo "  make arc-logs         Tail ARC controller logs"
+	@echo "  make arc-local-pull-charts      Pre-pull ARC chart tarballs"
+	@echo "  make arc-local-check-cluster    Verify kind cluster is reachable"
+	@echo "  make arc-local-init             Initialize local-arc Terraform"
+	@echo "  make arc-local-plan             Plan local ARC deployment"
+	@echo "  make arc-local-apply            Deploy ARC onto the local kind cluster"
+	@echo "  make arc-local-destroy          Remove ARC from the local cluster"
+	@echo "  make arc-local-output           Show local-arc Terraform outputs"
+	@echo "  make arc-local-status           Show ARC Helm releases on the local cluster"
+	@echo "  make arc-local-runners          Show runner pods"
+	@echo "  make arc-local-logs             Tail ARC controller logs"
 	@echo ""
 	@echo "Enterprise ARC targets (Actions Runner Controller on any cluster)"
 	@echo "  Prerequisite: export TF_VAR_github_token=<PAT> (or app vars)"
-	@echo "  make arc-ent-init     Initialize arc Terraform"
-	@echo "  make arc-ent-plan     Plan enterprise ARC deployment"
-	@echo "  make arc-ent-apply    Deploy ARC onto the target Kubernetes cluster"
-	@echo "  make arc-ent-destroy  Remove ARC from the target cluster"
-	@echo "  make arc-ent-output   Show arc Terraform outputs"
+	@echo "  make arc-init        Initialize arc Terraform"
+	@echo "  make arc-plan        Plan enterprise ARC deployment"
+	@echo "  make arc-apply       Deploy ARC onto the target Kubernetes cluster"
+	@echo "  make arc-destroy     Remove ARC from the target cluster"
+	@echo "  make arc-output      Show arc Terraform outputs"
 	@echo ""
 	@echo "Utility"
 	@echo "  make clean            Remove local artifact output directory"
@@ -122,11 +125,11 @@ help:
 init workspace plan apply destroy output status pods services cluster-delete:
 	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
 
-arc-init arc-plan arc-apply arc-destroy arc-output arc-status arc-runners arc-logs:
+arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster:
 	$(MAKE) -C $(LOCAL_ARC_DIR) -f $(LOCAL_ARC_MAKEFILE) $@
 
-arc-ent-init arc-ent-plan arc-ent-apply arc-ent-destroy arc-ent-output:
-	$(MAKE) -C $(ARC_ENT_DIR) -f $(ARC_ENT_MAKEFILE) $(subst arc-ent-,arc-,$@)
+arc-init arc-plan arc-apply arc-destroy arc-output:
+	$(MAKE) -C $(ARC_ENT_DIR) -f $(ARC_ENT_MAKEFILE) $@
 
 # - Root-level commands
 build:

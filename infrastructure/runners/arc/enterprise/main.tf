@@ -23,10 +23,11 @@ resource "helm_release" "arc_controller" {
   timeout          = 300
 }
 
-# ── Runner scale set ──────────────────────────────────────────────────────────
+# ── Runner scale sets (one helm_release per pool) ────────────────────────────
 resource "helm_release" "arc_runner_set" {
-  name             = "arc-runner-set"
-  namespace        = var.runners_namespace
+  for_each         = var.runner_pools
+  name             = each.key
+  namespace        = each.value.namespace
   create_namespace = true
   chart            = local.runner_chart
   wait             = true
@@ -35,18 +36,18 @@ resource "helm_release" "arc_runner_set" {
 
   values = [
     yamlencode({
-      githubConfigUrl    = var.github_config_url
-      runnerScaleSetName = var.runner_scale_set_name
-      minRunners         = var.min_runners
-      maxRunners         = var.max_runners
+      githubConfigUrl    = each.value.github_config_url != "" ? each.value.github_config_url : var.github_config_url
+      runnerScaleSetName = each.value.runner_scale_set_name
+      minRunners         = each.value.min_runners
+      maxRunners         = each.value.max_runners
       containerMode = {
-        type = var.container_mode
+        type = each.value.container_mode
       }
       template = {
         spec = {
           containers = [{
             name  = "runner"
-            image = var.runner_image
+            image = each.value.runner_image
           }]
         }
       }
