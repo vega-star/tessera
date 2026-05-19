@@ -3,14 +3,15 @@ output "arc_controller_namespace" {
   description = "Namespace where the ARC scale-set controller is deployed."
 }
 
-output "arc_runners_namespace" {
-  value       = var.runners_namespace
-  description = "Namespace where runner pods are created."
-}
-
-output "runner_scale_set_name" {
-  value       = var.runner_scale_set_name
-  description = "Value to use in runs-on to target this runner set."
+output "runner_pools" {
+  value = {
+    for name, pool in var.runner_pools : name => {
+      namespace             = pool.namespace
+      runner_scale_set_name = pool.runner_scale_set_name
+      runs_on_label         = pool.runner_scale_set_name
+    }
+  }
+  description = "Deployed runner pools. Use runs_on_label value in workflow runs-on."
 }
 
 output "auth_type" {

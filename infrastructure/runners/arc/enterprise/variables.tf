@@ -22,40 +22,29 @@ variable "arc_namespace" {
   default     = "arc-systems"
 }
 
-variable "runners_namespace" {
-  description = "Kubernetes namespace for the runner scale sets."
-  type        = string
-  default     = "arc-runners"
-}
-
-variable "runner_scale_set_name" {
-  description = "Label used in runs-on to target this runner set."
-  type        = string
-  default     = "panoptes-arc"
-}
-
-variable "runner_image" {
-  description = "Container image for runner pods."
-  type        = string
-  default     = "ghcr.io/actions/runner:latest"
-}
-
-variable "container_mode" {
-  description = "Docker-access mode for runner pods: 'dind' (sidecar), 'kubernetes' (ephemeral pods), or '' (host socket)."
-  type        = string
-  default     = "dind"
-}
-
-variable "min_runners" {
-  description = "Minimum number of idle runners."
-  type        = number
-  default     = 1
-}
-
-variable "max_runners" {
-  description = "Maximum number of concurrent runners."
-  type        = number
-  default     = 10
+variable "runner_pools" {
+  description = <<-EOT
+    Runner scale sets to deploy under this ARC controller.
+    Map key   = Helm release name.
+    Each pool is an independent scale set on GitHub — target with runs-on: <runner_scale_set_name>.
+    Multiple pools share one controller but can use different images, limits, or GitHub targets.
+    Auth credentials (github_token / github_app_*) apply to all pools.
+  EOT
+  type = map(object({
+    namespace             = optional(string, "arc-runners")
+    runner_scale_set_name = string
+    github_config_url     = optional(string, "") # "" = inherit top-level github_config_url
+    runner_image          = optional(string, "ghcr.io/actions/runner:latest")
+    container_mode        = optional(string, "dind")
+    min_runners           = optional(number, 1)
+    max_runners           = optional(number, 10)
+  }))
+  default = {
+    "arc-runner-set" = {
+      namespace             = "arc-runners"
+      runner_scale_set_name = "panoptes-arc"
+    }
+  }
 }
 
 variable "github_config_url" {

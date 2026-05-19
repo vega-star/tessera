@@ -22,40 +22,28 @@ variable "arc_namespace" {
   default     = "arc-systems"
 }
 
-variable "runners_namespace" {
-  description = "Kubernetes namespace for the runner scale sets."
-  type        = string
-  default     = "arc-runners"
-}
-
-variable "runner_scale_set_name" {
-  description = "Label used in runs-on to target this runner set."
-  type        = string
-  default     = "panoptes-arc-local"
-}
-
-variable "runner_image" {
-  description = "Container image for runner pods. Defaults to the official ARC runner; swap in panoptes/general-runner:1.0 for CI tool parity."
-  type        = string
-  default     = "ghcr.io/actions/runner:latest"
-}
-
-variable "container_mode" {
-  description = "Docker-access mode for runner pods: 'dind' (sidecar, works in kind), 'kubernetes' (ephemeral pods), or '' (host socket, requires explicit mount)."
-  type        = string
-  default     = "dind"
-}
-
-variable "min_runners" {
-  description = "Minimum number of idle runners."
-  type        = number
-  default     = 0
-}
-
-variable "max_runners" {
-  description = "Maximum number of concurrent runners."
-  type        = number
-  default     = 5
+variable "runner_pools" {
+  description = <<-EOT
+    Runner scale sets to deploy under this ARC controller.
+    Map key   = Helm release name.
+    Each pool is an independent scale set on GitHub — target with runs-on: <runner_scale_set_name>.
+    Multiple pools share one controller but can use different images, limits, or GitHub targets.
+  EOT
+  type = map(object({
+    namespace             = optional(string, "arc-runners")
+    runner_scale_set_name = string
+    github_config_url     = optional(string, "") # "" = inherit top-level github_config_url
+    runner_image          = optional(string, "ghcr.io/actions/runner:latest")
+    container_mode        = optional(string, "dind")
+    min_runners           = optional(number, 0)
+    max_runners           = optional(number, 5)
+  }))
+  default = {
+    "arc-runner-set" = {
+      namespace             = "arc-runners"
+      runner_scale_set_name = "panoptes-arc-local"
+    }
+  }
 }
 
 variable "github_config_url" {

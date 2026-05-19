@@ -25,8 +25,8 @@ ARC and `self-host` are parallel runner strategies. You can mix them: run `self-
 
 | Directory | Target | Auth | Makefile prefix |
 |---|---|---|---|
-| `local/` | Local kind cluster | PAT (`TF_VAR_github_token`) | `arc-` |
-| `enterprise/` | Any kubeconfig context | PAT **or** GitHub App | `arc-ent-` |
+| `local/` | Local kind cluster | PAT (`TF_VAR_github_token`) | `arc-local-` |
+| `enterprise/` | Any kubeconfig context | PAT **or** GitHub App | `arc-` |
 
 Both modules share the same Terraform structure and variable names. The only differences are defaults (kubeconfig path, namespace, min/max runners) and the additional GitHub App auth path in `enterprise/`.
 
@@ -35,17 +35,47 @@ Both modules share the same Terraform structure and variable names. The only dif
 ## How it works
 
 ```
-Make target (arc-apply)
+Make target (arc-local-apply)
   │
-  ├─▶ arc-pull-charts          pre-pull .tgz from ghcr.io with retry
-  │     helm pull oci://...     (skipped if .tgz already exists on disk)
+  ├─▶ arc-local-check-cluster  verify kind cluster is up and reachable
+  ├─▶ arc-local-pull-charts    download .tgz via OCI HTTP API + browser UA
+  │     (skipped if .tgz already exists on disk — Make file-target semantics)
   │
   └─▶ terraform apply
         helm_release "arc_controller"   → gha-runner-scale-set-controller
         helm_release "arc_runner_set"   → gha-runner-scale-set
 ```
 
-Charts are downloaded once by Make and stored as `.tgz` files in `charts/`. Terraform reads these local files — it never contacts `ghcr.io` directly, which avoids CDN connectivity issues.
+Charts are downloaded once by Make (via `curl`, not `helm pull`) and stored as `.tgz` files in `charts/`. Terraform reads these local files — it never contacts `ghcr.io` directly.
+
+### Container image pre-loading (`arc-local-load-images`)
+
+Before `terraform apply`, the ARC controller image must be present in the kind cluster. The kind node's containerd cannot pull from `ghcr.io` when the `pkg-containers.githubusercontent.com` CDN resets connections (the same network-level block that affects chart downloads). `arc-local-load-images` tries three methods in order:
+
+| # | Method | Auth required | When used |
+|---|---|---|---|
+| 1 | **`docker pull` + `kind load docker-image`** | none (public image) | Default; works when the host Docker daemon can reach ghcr.io CDN |
+| 2 | **OCI HTTP API** (`scripts/load-oci-image.sh`) | optional PAT | Fallback 1: bearer-token exchange → manifest digest → CDN capture → browser UA |
+| 3 | **Build from source** (`scripts/build-controller.sh`) | none | Fallback 2: downloads GitHub source tarball, compiles with Go, builds a Docker image using `gcr.io/distroless/static:nonroot` |
+
+Method 3 requires `go ≥ 1.21` on the host but avoids `ghcr.io` and its CDN entirely.
+
+`arc-local-apply` depends on `arc-local-load-images`, so this runs automatically on every apply. Re-running after the image is already in the cluster is instant (kind detects the image is present).
+
+### Chart download: two-method strategy
+
+Charts are only distributed as OCI artifacts on ghcr.io — no direct `.tgz` downloads exist on GitHub Releases. `arc-local-pull-charts` / `arc-pull-charts` try both methods in order:
+
+| # | Method | Auth required | Notes |
+|---|---|---|---|
+| 1 | **OCI HTTP API** (`curl`) | GitHub PAT | Token exchange → manifest digest → CDN redirect → browser UA download. 5 retries with 4s backoff. |
+| 2 | **Source tarball** (`curl` + `tar`) | None | Downloads the public `archive/refs/tags/gha-runner-scale-set-<ver>.tar.gz`, extracts the `charts/` directories, repacks each as a `.tgz` with plain `tar -czf`. |
+
+Method 2 completely bypasses ghcr.io and its CDN. It only runs if Method 1 fails for any chart. Both charts are cached on disk — once the `.tgz` files exist the download step is skipped.
+
+#### Why `curl` instead of `helm pull` for Method 1
+
+`helm pull oci://ghcr.io/...` triggers a redirect to `pkg-containers.githubusercontent.com` (the GitHub CDN). In some network environments the CDN resets the TCP connection mid-transfer for non-browser agents. The OCI HTTP API approach works around this: capture the CDN redirect URL via `--max-redirs 0 -w '%{redirect_url}'`, then download that URL with `--http1.1` and a browser `User-Agent`. If there's no redirect (blob served directly from ghcr.io), fall back to direct download.
 
 ---
 
@@ -56,13 +86,16 @@ Charts are downloaded once by Make and stored as `.tgz` files in `charts/`. Terr
 | Tool | Minimum version |
 |---|---|
 | Terraform | ≥ 1.7.0 |
-| Helm | ≥ 3.14 (must support OCI, i.e. `helm pull oci://...`) |
+| curl | any (ships with every distro) |
+| jq | any |
+| tar | any POSIX-compatible |
 | kubectl | ≥ 1.28 |
 
 ### `local/` only
 
 - The kind cluster must be running: `make apply` from the repo root.
 - kubeconfig is at `infrastructure/clusters/local/.kube/config` (created automatically by `make apply`).
+- **`go ≥ 1.21`** — used as a last-resort fallback for building the controller image when the ghcr.io CDN is unreachable. Not required if `docker pull` or the OCI download script succeeds.
 
 ### `enterprise/` only
 
@@ -73,14 +106,12 @@ Charts are downloaded once by Make and stored as `.tgz` files in `charts/`. Terr
 
 ## Authentication
 
-### Chart downloads (both modules)
+### Chart downloads
 
-`helm pull` authenticates with a GitHub PAT. The ghcr.io registry requires auth even for public packages.
-
-```sh
-export TF_VAR_github_token=ghp_xxxx    # local/ — same PAT for chart pull + runner registration
-export TF_VAR_ghcr_token=ghp_xxxx      # enterprise/ — dedicated chart-pull PAT (read:packages scope)
-```
+| Module | Variable | Scope |
+|---|---|---|
+| `local/` | `TF_VAR_github_token` | reuses the runner-registration PAT |
+| `enterprise/` | `TF_VAR_ghcr_token` | dedicated PAT, `read:packages` is sufficient |
 
 ### Runner registration
 
@@ -103,12 +134,15 @@ make apply
 # 2. Export PAT
 export TF_VAR_github_token=ghp_xxxxxxxxxxxxxxxxxxxx
 
-# 3. Deploy ARC
-make arc-apply
+# 3. Optionally verify cluster state first
+make arc-local-check-cluster
 
-# 4. Verify
-make arc-status
-make arc-runners
+# 4. Deploy ARC
+make arc-local-apply
+
+# 5. Verify
+make arc-local-status
+make arc-local-runners
 ```
 
 Expected output after apply:
@@ -136,11 +170,11 @@ kube_context          = "my-cluster"
 EOF
 
 # 3. Export credentials
-export TF_VAR_ghcr_token=ghp_xxxx
-export TF_VAR_github_token=ghp_xxxx   # if auth_type = pat
+export TF_VAR_ghcr_token=ghp_xxxx   # chart download
+export TF_VAR_github_token=ghp_xxxx # if auth_type = pat
 
 # 4. Deploy
-make arc-ent-apply
+make arc-apply
 
 # 5. Verify
 kubectl get pods -n arc-runners
@@ -164,39 +198,40 @@ jobs:
     runs-on: panoptes-arc
 ```
 
-> **Act compatibility:** Act does not emulate ARC. The `arc-*` runners are only
-> used when workflows are triggered through real GitHub Actions (GitHub.com UI,
-> `gh workflow run`, or push events picked up by the registered runner).
-> Use `make dotnet` / `make java` / etc. for local Act runs.
+> **Act compatibility:** Act does not emulate ARC. The `arc-local-*` and `arc-*`
+> runners are only used when workflows are triggered through real GitHub Actions
+> (GitHub.com UI, `gh workflow run`, or push events picked up by the registered
+> runner). Use `make dotnet` / `make java` / etc. for local Act runs.
 
 ---
 
 ## Makefile targets
 
-### `arc-*` (local)
+### `arc-local-*` (local kind cluster)
 
 | Target | Description |
 |---|---|
-| `make arc-pull-charts` | Pre-pull chart tarballs (automatic dependency of apply/plan) |
+| `make arc-local-check-cluster` | Verify kind cluster exists, kubeconfig is present, nodes are reachable |
+| `make arc-local-pull-charts` | Download chart tarballs (automatic dependency of apply/plan) |
+| `make arc-local-init` | `terraform init` |
+| `make arc-local-plan` | Download charts + `terraform plan` |
+| `make arc-local-apply` | Download charts + cluster check + `terraform apply` |
+| `make arc-local-destroy` | `terraform destroy` |
+| `make arc-local-output` | Show Terraform outputs, including the `runs-on` label |
+| `make arc-local-status` | List Helm releases in both ARC namespaces |
+| `make arc-local-runners` | Show runner pods in `arc-runners` namespace |
+| `make arc-local-logs` | Tail ARC controller logs |
+
+### `arc-*` (enterprise — any cluster)
+
+| Target | Description |
+|---|---|
+| `make arc-pull-charts` | Download chart tarballs |
 | `make arc-init` | `terraform init` |
-| `make arc-plan` | Pull charts + `terraform plan` |
-| `make arc-apply` | Pull charts + `terraform apply` |
-| `make arc-destroy` | `terraform destroy` (charts not needed) |
-| `make arc-output` | Show Terraform outputs, including the `runs-on` label |
-| `make arc-status` | List Helm releases in both ARC namespaces |
-| `make arc-runners` | Show runner pods in `arc-runners` namespace |
-| `make arc-logs` | Tail ARC controller logs |
-
-### `arc-ent-*` (enterprise)
-
-| Target | Description |
-|---|---|
-| `make arc-ent-pull-charts` | Pre-pull chart tarballs |
-| `make arc-ent-init` | `terraform init` |
-| `make arc-ent-plan` | Pull charts + `terraform plan` |
-| `make arc-ent-apply` | Pull charts + `terraform apply` |
-| `make arc-ent-destroy` | `terraform destroy` |
-| `make arc-ent-output` | Show Terraform outputs |
+| `make arc-plan` | Download charts + `terraform plan` |
+| `make arc-apply` | Download charts + `terraform apply` |
+| `make arc-destroy` | `terraform destroy` |
+| `make arc-output` | Show Terraform outputs |
 
 ---
 
@@ -281,10 +316,10 @@ resource "helm_release" "arc_runner_set_deploy" {
 
 ```sh
 # Local
-make arc-destroy
+make arc-local-destroy
 
 # Enterprise
-make arc-ent-destroy
+make arc-destroy
 ```
 
 Both commands remove only the ARC Helm releases. The cluster itself is unaffected. To also remove the kind cluster: `make cluster-delete`.
@@ -295,8 +330,8 @@ Both commands remove only the ARC Helm releases. The cluster itself is unaffecte
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `connection reset by peer` during `helm pull` | ghcr.io CDN is flaky | The retry loop (5 attempts, 4s backoff) handles this automatically; re-run the target |
-| `chart not found` error in Terraform | `arc-pull-charts` was skipped | Delete the stale `.tgz` from `charts/` and re-run `make arc-apply` |
+| `connection reset by peer` during chart download | ghcr.io CDN is flaky | Method 1 retries automatically (5×). If all retries fail, Method 2 (source tarball, no auth) runs automatically. |
+| `chart not found` error in Terraform | `arc-local-pull-charts` / `arc-pull-charts` was skipped | Delete the stale `.tgz` from `charts/` and re-run `make arc-local-apply` / `make arc-apply` |
 | Runner pods stuck in `Pending` | No node capacity or image pull failure | `kubectl describe pod -n arc-runners <pod>` |
 | `failed to acquire listener` in runner logs | Token expired or already consumed | Generate a fresh PAT and re-run `arc-apply` |
 | Runners visible in GitHub but never pick up jobs | `runs-on` label mismatch | Confirm `runner_scale_set_name` matches the `runs-on` value in the workflow |
