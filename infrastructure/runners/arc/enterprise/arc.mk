@@ -2,10 +2,13 @@
 
 TF                ?= terraform
 TFVARS            ?= .tfvars
+SECRETS_TFVARS    ?= secrets.tfvars
 WORKSPACE         ?= default
 
-# Pass -var-file only when the file exists; skip silently otherwise.
+# Pass each var-file only when the file actually exists.
 TFVARS_FLAG        = $(if $(wildcard $(TFVARS)),-var-file=$(TFVARS),)
+SECRETS_FLAG       = $(if $(wildcard $(SECRETS_TFVARS)),-var-file=$(SECRETS_TFVARS),)
+TF_VAR_FILES       = $(TFVARS_FLAG) $(SECRETS_FLAG)
 
 # ── Chart download settings ───────────────────────────────────────────────────
 # Same curl-based OCI API approach as arc/local — bypasses CDN connection-reset
@@ -13,7 +16,15 @@ TFVARS_FLAG        = $(if $(wildcard $(TFVARS)),-var-file=$(TFVARS),)
 # Supply the PAT via TF_VAR_ghcr_token (read:packages scope is sufficient).
 ARC_VERSION       ?= 0.9.3
 CHARTS_DIR        ?= $(CURDIR)/charts
-GHCR_TOKEN        ?= $(TF_VAR_ghcr_token)
+
+# GHCR_TOKEN resolution order:
+#   1. TF_VAR_ghcr_token env var
+#   2. github_token field in secrets.tfvars (same PAT works for read:packages)
+_SECRETS_FILE      = $(CURDIR)/$(SECRETS_TFVARS)
+_SECRETS_TOKEN    := $(shell [ -f '$(_SECRETS_FILE)' ] && \
+                       grep -Po '(?<=github_token\s=\s")[^"]+' '$(_SECRETS_FILE)' 2>/dev/null || true)
+GHCR_TOKEN        ?= $(or $(TF_VAR_ghcr_token),$(_SECRETS_TOKEN))
+
 MAX_PULL_RETRIES  ?= 5
 PULL_RETRY_DELAY  ?= 4
 
@@ -138,16 +149,16 @@ arc-init:
 
 arc-plan: arc-init arc-pull-charts
 	$(TF) workspace select $(WORKSPACE) 2>/dev/null || $(TF) workspace new $(WORKSPACE)
-	$(TF) plan $(TFVARS_FLAG)
+	$(TF) plan $(TF_VAR_FILES)
 
 arc-apply: arc-init arc-pull-charts
 	$(TF) workspace select $(WORKSPACE) 2>/dev/null || $(TF) workspace new $(WORKSPACE)
-	$(TF) apply -auto-approve $(TFVARS_FLAG)
+	$(TF) apply -auto-approve $(TF_VAR_FILES)
 
 # destroy does not need charts — Terraform only calls helm uninstall.
 arc-destroy: arc-init
 	$(TF) workspace select $(WORKSPACE) 2>/dev/null || $(TF) workspace new $(WORKSPACE)
-	$(TF) destroy -auto-approve $(TFVARS_FLAG)
+	$(TF) destroy -auto-approve $(TF_VAR_FILES)
 
 arc-output:
 	$(TF) output

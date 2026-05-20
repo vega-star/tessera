@@ -1,3 +1,7 @@
+# Act configuration file for running GitHub Actions locally with act.
+# Defines runner image, secrets, environment variables, and other settings.
+# For more details on act configuration, see https://github.com/nektos/act
+
 --pull=false
 
 --secret-file=.credentials/secrets.env
@@ -7,6 +11,7 @@
 -P ubuntu-latest=panoptes/general-runner:1.0
 
 # Specify the network for act to use, matching the `local` network defined in docker-compose.yml.
+# `docker compose up` creates a bridge network named `local` that allows containers to communicate with each other and the host.
 --network local
 
 # Bind the artifact server to the gateway of the `local` bridge (see docker-compose.yml).
