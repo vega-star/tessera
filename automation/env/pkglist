@@ -24,7 +24,7 @@ terraform|1.7.0|y|Infrastructure provisioning — local cluster and ARC runner s
 helm|3.12.0|y|Kubernetes package manager — deploys ARC controller and runner sets
 
 # ── Local CI ──────────────────────────────────────────────────────────────────
-act|0.2.50|y|Local GitHub Actions runner (nektos/act) — executes all CI workflows
+act|0.2.88|y|Local GitHub Actions runner (nektos/act) — executes all CI workflows
 
 # ── Optional ──────────────────────────────────────────────────────────────────
 # Required only when building the ARC controller image from source.

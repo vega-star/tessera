@@ -24,10 +24,8 @@ LOCAL_INFRA_DIR ?= infrastructure/clusters/local
 LOCAL_INFRA_MAKEFILE ?= local.mk
 
 # ARC (Actions Runner Controller)
-LOCAL_ARC_DIR ?= infrastructure/runners/arc/local
-LOCAL_ARC_MAKEFILE ?= local-arc.mk
-ARC_ENT_DIR ?= infrastructure/runners/arc/enterprise
-ARC_ENT_MAKEFILE ?= arc.mk
+ARC_DIR ?= infrastructure/runners/arc
+ARC_MAKEFILE ?= arc.mk
 
 .PHONY: help build rebuild image-shell image-remove \
 	sonar-start sonar-stop sonar-status sonar-logs \
@@ -39,7 +37,7 @@ ARC_ENT_MAKEFILE ?= arc.mk
 	arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output \
 	arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster \
 	arc-local-setup arc-local-load-images arc-local-events arc-local-debug \
-	arc-init arc-plan arc-apply arc-destroy arc-output \
+	arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
 	clean clean-all setup
 
 help:
@@ -98,32 +96,30 @@ help:
 	@echo "  make services         Show local panoptes services"
 	@echo "  make cluster-delete   Delete local kind cluster"
 	@echo ""
-	@echo "Local ARC targets (Actions Runner Controller on kind)"
-	@echo "  Quick start: cp secrets.tfvars.example secrets.tfvars  # fill github_token"
-	@echo "               make arc-local-setup"
-	@echo "  make arc-local-setup            Full bootstrap: charts + images + apply"
-	@echo "  make arc-local-pull-charts      Pre-pull ARC chart tarballs"
+	@echo "ARC targets (Actions Runner Controller — MODE=local|enterprise)"
+	@echo "  Quick start (local):  cp infrastructure/runners/arc/secrets.tfvars.example \\"
+	@echo "                          infrastructure/runners/arc/secrets.tfvars"
+	@echo "                        make arc-local-setup"
+	@echo "  Quick start (ent):    cp enterprise.tfvars.example enterprise.tfvars && make arc-apply MODE=enterprise"
+	@echo "  make arc-local-setup            Full bootstrap: charts + images + apply (local)"
+	@echo "  make arc-local-pull-charts      Download ARC chart tarballs"
 	@echo "  make arc-local-load-images      Pre-load controller image into kind"
 	@echo "  make arc-local-check-cluster    Verify kind cluster is reachable"
-	@echo "  make arc-local-init             Initialize local-arc Terraform"
-	@echo "  make arc-local-plan             Plan local ARC deployment"
+	@echo "  make arc-local-init             terraform init (local)"
+	@echo "  make arc-local-plan             terraform plan (local)"
 	@echo "  make arc-local-apply            Deploy ARC onto the local kind cluster"
 	@echo "  make arc-local-destroy          Remove ARC from the local cluster"
-	@echo "  make arc-local-output           Show local-arc Terraform outputs"
-	@echo "  Observability"
+	@echo "  make arc-local-output           Show Terraform outputs"
+	@echo "  Observability (local)"
 	@echo "  make arc-local-debug           Full snapshot: releases + pods + events"
 	@echo "  make arc-local-events          Kubelet events (use when pod is not running)"
 	@echo "  make arc-local-status          Helm release status + pod summary"
 	@echo "  make arc-local-runners         Show runner pods"
 	@echo "  make arc-local-logs            Tail controller logs (running pod only)"
-	@echo ""
-	@echo "Enterprise ARC targets (Actions Runner Controller on any cluster)"
-	@echo "  Prerequisite: export TF_VAR_github_token=<PAT> (or app vars)"
-	@echo "  make arc-init        Initialize arc Terraform"
-	@echo "  make arc-plan        Plan enterprise ARC deployment"
-	@echo "  make arc-apply       Deploy ARC onto the target Kubernetes cluster"
-	@echo "  make arc-destroy     Remove ARC from the target cluster"
-	@echo "  make arc-output      Show arc Terraform outputs"
+	@echo "  Enterprise (add MODE=enterprise to any arc-* target):"
+	@echo "  make arc-apply MODE=enterprise  Deploy ARC onto the target Kubernetes cluster"
+	@echo "  make arc-destroy MODE=enterprise"
+	@echo "  make arc-output"
 	@echo ""
 	@echo "Utility"
 	@echo "  make setup              Install all host prerequisites and start services"
@@ -136,10 +132,10 @@ init workspace plan apply destroy output status pods services cluster-delete:
 	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
 
 arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster arc-local-setup arc-local-load-images arc-local-events arc-local-debug:
-	$(MAKE) -C $(LOCAL_ARC_DIR) -f $(LOCAL_ARC_MAKEFILE) $@
+	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $(patsubst arc-local-%,arc-%,$@) MODE=local
 
-arc-init arc-plan arc-apply arc-destroy arc-output:
-	$(MAKE) -C $(ARC_ENT_DIR) -f $(ARC_ENT_MAKEFILE) $@
+arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts:
+	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $@ MODE=enterprise
 
 # - Root-level commands
 build:

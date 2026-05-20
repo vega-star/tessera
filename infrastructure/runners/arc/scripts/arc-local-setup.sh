@@ -76,7 +76,7 @@ if ! kind get clusters 2>/dev/null | grep -Fxq "$CLUSTER_NAME"; then
 fi
 _green "  ✓ kind cluster '$CLUSTER_NAME' is running"
 
-KUBECONFIG_PATH="${KUBECONFIG_PATH:-../../../clusters/local/.kube/config}"
+KUBECONFIG_PATH="${KUBECONFIG_PATH:-../../clusters/local/.kube/config}"
 KUBECONFIG_ABS="$(cd "$MODULE_DIR" && realpath "$KUBECONFIG_PATH" 2>/dev/null || echo "$KUBECONFIG_PATH")"
 if [ ! -f "$KUBECONFIG_ABS" ]; then
   _red "ERROR: kubeconfig not found at $KUBECONFIG_ABS"
@@ -122,43 +122,43 @@ fi
 export TF_VAR_github_token="${GITHUB_TOKEN:-}"
 export GITHUB_TOKEN="${GITHUB_TOKEN:-}"
 
-# Patch github_config_url into .tfvars if not already set
-TFVARS_FILE="$MODULE_DIR/.tfvars"
+# Patch github_config_url into local.tfvars if not already set
+TFVARS_FILE="$MODULE_DIR/local.tfvars"
 if [ -f "$TFVARS_FILE" ] && ! grep -q 'github_config_url' "$TFVARS_FILE"; then
   if [ -z "${GITHUB_CONFIG_URL:-}" ]; then
     read -r -p "  GitHub repo/org URL for runner registration (e.g. https://github.com/owner/repo): " GITHUB_CONFIG_URL
   fi
   echo "github_config_url = \"${GITHUB_CONFIG_URL}\"" >> "$TFVARS_FILE"
-  _green "  ✓ github_config_url added to .tfvars."
+  _green "  ✓ github_config_url added to local.tfvars."
 fi
 
 # ── 3. Helm charts ────────────────────────────────────────────────────────────
 _step "Pulling ARC Helm charts"
-make -C "$MODULE_DIR" -f local-arc.mk arc-local-pull-charts \
+make -C "$MODULE_DIR" -f arc.mk arc-pull-charts MODE=local \
   GITHUB_TOKEN="$GITHUB_TOKEN"
 
 # ── 4. Controller image ───────────────────────────────────────────────────────
 if [ "$SKIP_IMAGES" -eq 0 ] && [ "$DESTROY" -eq 0 ]; then
   _step "Pre-loading controller image into kind"
-  make -C "$MODULE_DIR" -f local-arc.mk arc-local-load-images \
+  make -C "$MODULE_DIR" -f arc.mk arc-load-images MODE=local \
     CLUSTER_NAME="$CLUSTER_NAME" \
     GITHUB_TOKEN="$GITHUB_TOKEN"
 fi
 
 # ── 5. Terraform init ─────────────────────────────────────────────────────────
 _step "Terraform init"
-make -C "$MODULE_DIR" -f local-arc.mk arc-local-init
+make -C "$MODULE_DIR" -f arc.mk arc-init MODE=local
 
 # ── 6. Plan / Apply / Destroy ─────────────────────────────────────────────────
 if [ "$DESTROY" -eq 1 ]; then
   _step "Terraform destroy"
-  make -C "$MODULE_DIR" -f local-arc.mk arc-local-destroy
+  make -C "$MODULE_DIR" -f arc.mk arc-destroy MODE=local
 elif [ "$PLAN_ONLY" -eq 1 ]; then
   _step "Terraform plan (dry-run)"
-  make -C "$MODULE_DIR" -f local-arc.mk arc-local-plan
+  make -C "$MODULE_DIR" -f arc.mk arc-plan MODE=local
 else
   _step "Terraform apply"
-  make -C "$MODULE_DIR" -f local-arc.mk arc-local-apply \
+  make -C "$MODULE_DIR" -f arc.mk arc-apply MODE=local \
     CLUSTER_NAME="$CLUSTER_NAME" \
     GITHUB_TOKEN="$GITHUB_TOKEN"
 
@@ -169,6 +169,6 @@ else
   echo "  Runner pool labels (use in runs-on):"
   terraform -chdir="$MODULE_DIR" output -json runner_pools 2>/dev/null \
     | jq -r 'to_entries[] | "    \(.key):  runs-on: \(.value.runs_on_label)"' 2>/dev/null \
-    || echo "    (run 'make arc-local-output' to see labels)"
+    || echo "    (run 'make arc-output' to see labels)"
   _bold "══════════════════════════════════════════════"
 fi
