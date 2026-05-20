@@ -46,8 +46,9 @@ organizations/Local-Core/reusable-callers/   (caller action.yml files)
 organizations/Local-Actions/                 (composite action.yml files)
 
 automation/secrets.schema.env
-automation/speckit.new_project.md
-automation/speckit.infrastructure.md
+automation/speckits/
+  speckit.new_project.md
+  speckit.infrastructure.md
 
 README.md
 ```
@@ -59,12 +60,15 @@ README.md
 ```
 infrastructure/           # local-only Terraform — no org references
 infrastructure/images/    # Dockerfiles — no org references
+infrastructure/runners/   # runner infrastructure — local/enterprise split
+automation/scripts/       # operational scripts (setup.sh, clean.sh)
+automation/env/           # tool dependency manifest
 Makefile                  # local tooling only
 .actrc                    # local Act config
 docker-compose.yml        # local services only
-setup.sh                  # local bootstrap script
 local.env                 # local env vars
-projects/                 # sample project source code
+projects/                 # sample project source (becoming submodules)
+.github/workflows/        # monorepo CI workflows
 ```
 
 Any file not explicitly listed as in-scope is out of scope. When in doubt, ask.

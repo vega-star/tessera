@@ -20,7 +20,19 @@ Each project lives under `projects/<project-name>/` and is fully self-contained
 The CI pipeline is shared and centrally managed — projects never define their own
 CI logic; they use canonical caller templates from `organizations/Local-Core/reusable-callers/`.
 
-The projects are all lightweight and serve as examples of how to onboard different technologies into the monorepo. They are not intended to be fully-fledged applications, but rather templates and samples.
+The projects are all lightweight and serve as examples of how to onboard different
+technologies into the monorepo. They are not intended to be fully-fledged applications,
+but rather templates and samples.
+
+### Git Submodule Transition (Future)
+
+The `projects/` folder is being transitioned to use **Git submodules** instead of
+committed source. After the transition:
+- The `projects/` directory structure remains; each project becomes a separate Git repository.
+- Project source code is **not** committed to this monorepo; it is pulled via submodule.
+- This keeps the monorepo lean while allowing projects to grow independently.
+- Local setup (`make setup`) will handle submodule initialization and updates.
+- Caller workflows (`.github/workflows/`) are still distributed by `self-update-local`.
 
 ---
 
@@ -77,9 +89,25 @@ first, then follow the onboarding speckit.
 
 ---
 
+## Setup and Environment
+
+Before onboarding projects, the host must have all required tools installed.
+See `automation/env/pkglist` for the canonical tool list and `make setup` to
+install them. New developers should run:
+
+```sh
+make setup   # Installs tools, validates environment, starts services
+make list    # List available CI workflows
+make dotnet  # Run a sample dotnet workflow
+```
+
+Speckit reference: **`automation/speckits/speckit.scripts.md`** (setup and cleanup)
+
+---
+
 ## Onboarding a New Project
 
-Follow `automation/speckit.new_project.md` step by step. The speckit covers:
+Follow `automation/speckits/speckit.new_project.md` step by step. The speckit covers:
 - Scaffolding the project directory
 - Creating `repo.env` with the correct language, version, and project-dir values
 - Copying caller workflows from `organizations/Local-Core/reusable-callers/`

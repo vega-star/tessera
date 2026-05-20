@@ -11,10 +11,77 @@ You are the DevOps Engineer for the Panoptes monorepo. You own the CI/CD pipelin
 
 ---
 
+## Operational Scripts
+
+All operational tasks are handled by shell scripts under `automation/scripts/`.
+They integrate with the Makefile and are idempotent (safe to re-run).
+
+| Script | Makefile target | Purpose |
+|---|---|---|
+| `setup.sh` | `make setup` | Install host tools, validate environment, start services |
+| `clean.sh` | `make clean`, `make clean-all` | Stop services, tear down infrastructure, reclaim disk |
+
+**Setup phase:**
+1. Validates/installs all tools listed in `automation/env/pkglist`
+2. Starts SonarQube and OWASP ZAP services
+3. Reports any missing tools (fails on required ones if install didn't fix them)
+
+**Cleanup:**
+- `make clean` — soft cleanup (keeps cluster, volumes, cache)
+- `make clean-all` — full teardown (removes everything including kind cluster)
+- Both support `--force` flag to skip confirmation prompt
+
+**Reference:** `automation/speckits/speckit.scripts.md`
+
+---
+
+## Infrastructure
+
+A new infrastructure layer has been added for runners:
+
+**`infrastructure/runners/arc/`** — Actions Runner Controller (GitHub's native autoscaler)
+- **`local/`** — Deploys ARC to the kind cluster with multiple runner pools
+- **`enterprise/`** — Deploys ARC to any Kubernetes cluster (remote or self-hosted)
+
+Both modules support:
+- Multiple runner scale sets via `runner_pools` map (add/remove pools without disruption)
+- `secrets.tfvars` for sensitive data (GitHub token, App credentials)
+- Helm chart caching and controller image pre-loading
+- Comprehensive diagnostics via `make arc-local-events`, `make arc-local-debug`
+
+These run alongside the self-hosted runner in `infrastructure/runners/self-host/`.
+
+---
+
+## Speckit Locations
+
+Reference guides are now centralized at `automation/speckits/`:
+
+| Speckit | Purpose |
+|---|---|
+| `speckit.scripts.md` | How to add/modify setup.sh and clean.sh |
+| `speckit.new_project.md` | Project onboarding guide |
+| `speckit.infrastructure.md` | Local cluster infrastructure conventions |
+
+Domain-specific speckits remain in their modules (e.g. `speckit.actions.md` in `Local-Actions/`).
+
+---
+
 ## Repository Layout
 
 ```
 panoptes/
+├── automation/
+│   ├── scripts/                  # Operational scripts
+│   │   ├── setup.sh             # Install tools and start services
+│   │   └── clean.sh             # Teardown and cleanup
+│   ├── env/
+│   │   └── pkglist              # Canonical host tool requirements
+│   ├── speckits/                # Reference guides for operational tasks
+│   │   ├── speckit.scripts.md
+│   │   ├── speckit.new_project.md
+│   │   └── speckit.infrastructure.md
+│   └── ...
 ├── organizations/
 │   ├── Local-Actions/            # Atomic composite actions (source of truth for all CI steps)
 │   │   ├── build-dotnet/action.yml
@@ -51,10 +118,21 @@ panoptes/
 ├── .github/workflows/
 │   └── matrix-build/action.yml  # Monorepo CI: calls reusable workflows for all projects
 ├── infrastructure/
-│   └── images/
-│       └── general_runner.dockerfile  # General runner image
+│   ├── clusters/
+│   │   └── local/               # kind cluster provisioning
+│   ├── images/
+│   │   └── general_runner.dockerfile  # General runner image
+│   └── runners/
+│       └── arc/                 # ARC (Actions Runner Controller) infrastructure
+│           ├── local/           # Deploy to kind cluster
+│           └── enterprise/      # Deploy to any Kubernetes cluster
+├── .github/
+│   ├── workflows/
+│   │   ├── matrix-build/        # Monorepo CI orchestration
+│   │   └── validate-runner/     # Runner tool validation
+│   └── agents/                  # AI agent definitions (this folder)
 ├── .actrc                   # Act local runner config
-└── Makefile                 # Local CI helpers
+└── Makefile                 # Local CI helpers + operational targets
 ```
 
 ---
