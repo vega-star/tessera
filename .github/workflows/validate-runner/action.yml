@@ -1,0 +1,110 @@
+name: Validate Runner Tools
+description: >
+  Reads automation/env/pkglist and verifies that each listed tool is installed
+  on the current runner and meets the minimum required version.
+  Works on any runner type: local Docker (Act), self-hosted, or GitHub-provided.
+author: vega-star
+
+inputs:
+  fail-on-missing:
+    description: >
+      Exit non-zero if any required tool (pkglist required=y) is missing or
+      below the minimum version. Set to 'true' to use this as a hard gate.
+    required: false
+    default: 'false'
+
+outputs:
+  missing-count:
+    description: Number of required tools that are missing or below the minimum version.
+    value: ${{ steps.validate.outputs.missing_count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check tools against pkglist
+      id: validate
+      shell: bash
+      env:
+        FAIL_ON_MISSING: ${{ inputs.fail-on-missing }}
+      run: |
+        set -euo pipefail
+
+        PKGLIST="${GITHUB_WORKSPACE}/automation/env/pkglist"
+        if [ ! -f "$PKGLIST" ]; then
+          echo "::error::pkglist not found at $PKGLIST"
+          exit 1
+        fi
+
+        # ── Version probes ────────────────────────────────────────────────────
+        _tool_version() {
+          case "$1" in
+            docker)    docker version --format '{{.Client.Version}}' 2>/dev/null | head -1 ;;
+            compose)   docker compose version 2>/dev/null | grep -oP '[0-9]+\.[0-9]+\.[0-9]+' | head -1 ;;
+            curl)      curl --version 2>/dev/null | head -1 | awk '{print $2}' ;;
+            git)       git --version 2>/dev/null | awk '{print $3}' ;;
+            jq)        jq --version 2>/dev/null | tr -d 'jq-' ;;
+            make)      make --version 2>/dev/null | head -1 | awk '{print $3}' ;;
+            kind)      kind version 2>/dev/null | grep -oP '(?<=v)[0-9.]+' | head -1 ;;
+            kubectl)   kubectl version --client 2>/dev/null | grep -oP '(?<=v)[0-9.]+' | head -1 ;;
+            terraform) terraform version 2>/dev/null | head -1 | grep -oP '[0-9]+\.[0-9]+\.[0-9]+' ;;
+            helm)      helm version --short 2>/dev/null | grep -oP '[0-9]+\.[0-9]+\.[0-9]+' | head -1 ;;
+            act)       act --version 2>/dev/null | grep -oP '[0-9]+\.[0-9]+\.[0-9]+' | head -1 ;;
+            # Check well-known paths before relying on PATH alone.
+            go)        { go version 2>/dev/null \
+                           || /usr/lib/go-1.24/bin/go version 2>/dev/null \
+                           || /usr/local/go/bin/go version 2>/dev/null; } \
+                         | grep -oP '(?<=go)[0-9.]+' | head -1 ;;
+            *)         echo "" ;;
+          esac
+        }
+
+        # Returns 0 if installed ($1) >= required ($2).
+        _ver_gte() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$2" ]; }
+
+        # ── Scan ──────────────────────────────────────────────────────────────
+        MISSING=0
+
+        echo "::group::Runner tool validation"
+        printf '  %-11s  %-12s  %-12s  %s\n' "TOOL" "REQUIRED" "INSTALLED" "STATUS"
+        printf '  %-11s  %-12s  %-12s  %s\n' "-----------" "------------" "------------" "-------"
+
+        while IFS='|' read -r _n _min _req _desc || [ -n "$_n" ]; do
+          [[ "$_n" =~ ^[[:space:]]*# ]] && continue
+          [[ -z "${_n//[[:space:]]/}" ]]  && continue
+          _n="${_n//[[:space:]]/}"
+          _min="${_min//[[:space:]]/}"
+          _req="${_req//[[:space:]]/}"
+
+          _cur=$(_tool_version "$_n")
+
+          if [ -z "$_cur" ]; then
+            if [ "$_req" = "y" ]; then
+              mark="✗"; MISSING=$((MISSING + 1))
+            else
+              mark="-"
+            fi
+            printf '  %-11s  %-12s  %-12s  %s\n' "$_n" ">=$_min" "missing" "$mark not installed"
+          elif _ver_gte "$_cur" "$_min"; then
+            printf '  %-11s  %-12s  %-12s  %s\n' "$_n" ">=$_min" "$_cur" "✓ ok"
+          else
+            if [ "$_req" = "y" ]; then
+              mark="⚠"; MISSING=$((MISSING + 1))
+            else
+              mark="⚠"
+            fi
+            printf '  %-11s  %-12s  %-12s  %s\n' "$_n" ">=$_min" "$_cur" "$mark outdated"
+          fi
+        done < "$PKGLIST"
+
+        echo "::endgroup::"
+
+        echo "missing_count=$MISSING" >> "$GITHUB_OUTPUT"
+
+        if [ "$MISSING" -gt 0 ]; then
+          if [ "$FAIL_ON_MISSING" = "true" ]; then
+            echo "::error::$MISSING required tool(s) are missing or outdated on this runner."
+            exit 1
+          else
+            echo "::warning::$MISSING required tool(s) are missing or outdated on this runner."
+          fi
+        fi

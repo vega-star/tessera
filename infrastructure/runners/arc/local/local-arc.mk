@@ -1,11 +1,17 @@
 .PHONY: arc-local-init arc-local-plan arc-local-apply arc-local-destroy \
         arc-local-output arc-local-status arc-local-runners arc-local-logs \
         arc-local-pull-charts arc-local-load-images arc-local-check-cluster \
-        _arc-local-check-token
+        arc-local-setup arc-local-events arc-local-debug _arc-local-check-token
 
 TF                ?= terraform
 TFVARS            ?= .tfvars
+SECRETS_TFVARS    ?= secrets.tfvars
 WORKSPACE         ?= default
+
+# Pass each var-file only when the file actually exists.
+TFVARS_FLAG        = $(if $(wildcard $(TFVARS)),-var-file=$(TFVARS),)
+SECRETS_FLAG       = $(if $(wildcard $(SECRETS_TFVARS)),-var-file=$(SECRETS_TFVARS),)
+TF_VAR_FILES       = $(TFVARS_FLAG) $(SECRETS_FLAG)
 CLUSTER_NAME      ?= panoptes-local
 KUBE_CONTEXT      ?= kind-$(CLUSTER_NAME)
 KUBECONFIG        ?= $(abspath ../../../clusters/local/.kube/config)
@@ -30,7 +36,17 @@ RUNNERS_NAMESPACE ?= arc-runners
 # .tgz already exists the download step is skipped entirely.
 ARC_VERSION       ?= 0.9.3
 CHARTS_DIR        ?= $(CURDIR)/charts
-GITHUB_TOKEN      ?= $(TF_VAR_github_token)
+
+# GITHUB_TOKEN resolution order:
+#   1. GITHUB_TOKEN env var (already exported)
+#   2. TF_VAR_github_token env var
+#   3. github_token field in secrets.tfvars (no env export needed)
+# This means `make arc-local-apply` works with just a secrets.tfvars file.
+_SECRETS_FILE      = $(CURDIR)/$(SECRETS_TFVARS)
+_SECRETS_TOKEN    := $(shell [ -f '$(_SECRETS_FILE)' ] && \
+                       grep -Po '(?<=github_token\s=\s")[^"]+' '$(_SECRETS_FILE)' 2>/dev/null || true)
+GITHUB_TOKEN      ?= $(or $(TF_VAR_github_token),$(_SECRETS_TOKEN))
+
 MAX_PULL_RETRIES  ?= 5
 PULL_RETRY_DELAY  ?= 4
 
@@ -51,24 +67,35 @@ _ARC_SRC_URL       = https://github.com/actions/actions-runner-controller/archiv
 help:
 	@echo "Local ARC (Actions Runner Controller) targets"
 	@echo ""
-	@echo "  Prerequisites:"
-	@echo "    kind cluster running  →  make apply  (from repo root)"
-	@echo "    export TF_VAR_github_token=<PAT with repo or manage_runners:org scope>"
+	@echo "  Quick start:"
+	@echo "    cp secrets.tfvars.example secrets.tfvars  # fill in github_token"
+	@echo "    make arc-local-setup                     # full init + load + apply"
+	@echo "  — or step-by-step —"
+	@echo "    export TF_VAR_github_token=<PAT> && make arc-local-apply"
 	@echo ""
-	@echo "  make arc-local-check-cluster    Verify the kind cluster is reachable"  @echo "  make arc-local-load-images      docker pull + kind load for ARC controller image"	@echo "  make arc-local-pull-charts      Download ARC chart tarballs (auto dependency of apply)"
-	@echo "  make arc-local-init             terraform init"
-	@echo "  make arc-local-plan             Download charts + terraform plan"
-	@echo "  make arc-local-apply            Download charts + cluster check + terraform apply"
-	@echo "  make arc-local-destroy          terraform destroy (no chart download needed)"
-	@echo "  make arc-local-output           Show Terraform outputs (incl. runs-on label)"
-	@echo "  make arc-local-status           List ARC Helm releases on the cluster"
-	@echo "  make arc-local-runners          Show runner pods"
-	@echo "  make arc-local-logs             Tail ARC controller logs"
+	@echo "  Deployment"
+	@echo "  make arc-local-setup          Full bootstrap: charts + images + apply"
+	@echo "  make arc-local-check-cluster  Verify the kind cluster is reachable"
+	@echo "  make arc-local-load-images    docker pull + kind load for ARC controller image"
+	@echo "  make arc-local-pull-charts    Download ARC chart tarballs"
+	@echo "  make arc-local-init           terraform init"
+	@echo "  make arc-local-plan           Download charts + terraform plan"
+	@echo "  make arc-local-apply          Download charts + cluster check + terraform apply"
+	@echo "  make arc-local-destroy        terraform destroy"
+	@echo "  make arc-local-output         Show Terraform outputs (incl. runs-on label)"
+	@echo ""
+	@echo "  Observability"
+	@echo "  make arc-local-status         Helm release status + pod summary"
+	@echo "  make arc-local-runners        Show runner pods (arc-runners namespace)"
+	@echo "  make arc-local-logs           Tail controller logs (running pod only)"
+	@echo "  make arc-local-events         Show kubelet events — use when pod is not running"
+	@echo "  make arc-local-debug          Full snapshot: releases + pods + events"
 
 _arc-local-check-token:
 	@[ -n "$(GITHUB_TOKEN)" ] || { \
-	  echo "ERROR: TF_VAR_github_token is not set."; \
-	  echo "  Export it first:  export TF_VAR_github_token=<PAT>"; \
+	  echo "ERROR: GitHub token not found. Provide it via one of:"; \
+	  echo "  1. secrets.tfvars:  github_token = \"ghp_...\""; \
+	  echo "  2. env var:         export TF_VAR_github_token=<PAT>"; \
 	  exit 1; }
 
 arc-local-check-cluster:
@@ -193,27 +220,87 @@ arc-local-init:
 
 arc-local-plan: arc-local-init arc-local-pull-charts
 	$(TF) workspace select $(WORKSPACE) 2>/dev/null || $(TF) workspace new $(WORKSPACE)
-	$(TF) plan -var-file=$(TFVARS)
+	$(TF) plan $(TF_VAR_FILES)
 
 arc-local-apply: arc-local-init arc-local-pull-charts arc-local-load-images arc-local-check-cluster
 	$(TF) workspace select $(WORKSPACE) 2>/dev/null || $(TF) workspace new $(WORKSPACE)
-	$(TF) apply -auto-approve -var-file=$(TFVARS)
+	$(TF) apply -auto-approve $(TF_VAR_FILES)
 
 # destroy does not need charts or a live cluster check — Helm uninstall only.
 arc-local-destroy: arc-local-init
 	$(TF) workspace select $(WORKSPACE) 2>/dev/null || $(TF) workspace new $(WORKSPACE)
-	$(TF) destroy -auto-approve -var-file=$(TFVARS)
+	$(TF) destroy -auto-approve $(TF_VAR_FILES)
 
 arc-local-output:
 	$(TF) output
 
 arc-local-status:
-	helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -n $(ARC_NAMESPACE)
-	helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -n $(RUNNERS_NAMESPACE)
+	@echo "[arc-local] Helm releases:"
+	@helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -n $(ARC_NAMESPACE) 2>/dev/null || true
+	@helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -A --selector 'name!=arc' 2>/dev/null \
+	  | grep -v '^NAME' | grep -v '^arc ' || true
+	@echo ""
+	@echo "[arc-local] Controller pods:"
+	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get pods -n $(ARC_NAMESPACE) 2>/dev/null || echo "  (namespace not found)"
 
 arc-local-runners:
-	kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" get pods -n $(RUNNERS_NAMESPACE)
+	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" get pods -n $(RUNNERS_NAMESPACE) 2>/dev/null \
+	  || echo "[arc-local] No runner pods found (namespace may not exist yet)."
 
+# arc-local-logs: streams controller logs when the pod is Running.
+# If the pod is in ImagePullBackOff / ErrImagePull the container never started
+# and kubectl logs has nothing to show.  The target detects this and redirects
+# to arc-local-events, which reads kubelet Warning events instead.
 arc-local-logs:
+	@_pod=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get pods -n $(ARC_NAMESPACE) \
+	  -l app.kubernetes.io/name=gha-rs-controller \
+	  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	[ -n "$$_pod" ] || { \
+	  echo "[arc-local] No controller pod found in $(ARC_NAMESPACE)."; \
+	  echo "  Run 'make arc-local-status' or 'make arc-local-events' for details."; \
+	  exit 1; }; \
+	_waiting=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get pod "$$_pod" -n $(ARC_NAMESPACE) \
+	  -o jsonpath='{.status.containerStatuses[0].state.waiting.reason}' 2>/dev/null); \
+	if [ "$$_waiting" = "ImagePullBackOff" ] || [ "$$_waiting" = "ErrImagePull" ]; then \
+	  echo "[arc-local] Pod $$_pod is in $$_waiting — container never started, no logs available."; \
+	  echo "  Use 'make arc-local-events' to see kubelet pull errors."; \
+	  echo "  Fix:  make arc-local-load-images  (builds controller from source, bypasses CDN)"; \
+	  exit 1; \
+	fi; \
 	kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  -n $(ARC_NAMESPACE) logs -l app.kubernetes.io/name=gha-runner-scale-set-controller -f
+	  -n $(ARC_NAMESPACE) logs "$$_pod" -f
+
+# arc-local-events: kubelet events for the ARC controller namespace.
+# This is the primary diagnostic for ImagePullBackOff — it shows the exact
+# CDN error and pull attempt timestamps without needing a running container.
+arc-local-events:
+	@echo "[arc-local] Events in $(ARC_NAMESPACE) (newest last):"
+	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get events -n $(ARC_NAMESPACE) --sort-by='.lastTimestamp' 2>/dev/null \
+	  || echo "  (no events or namespace not found)"
+
+# arc-local-debug: full cluster snapshot — releases, pods, and events in one view.
+# Run this first when something is wrong.
+arc-local-debug:
+	@echo "════ Helm releases ════════════════════════════════════════"
+	@helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -A 2>/dev/null || true
+	@echo ""
+	@echo "════ Controller pods ($(ARC_NAMESPACE)) ═══════════════════"
+	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get pods -n $(ARC_NAMESPACE) -o wide 2>/dev/null || echo "  (namespace not found)"
+	@echo ""
+	@echo "════ Runner pods ($(RUNNERS_NAMESPACE)) ════════════════════"
+	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get pods -n $(RUNNERS_NAMESPACE) -o wide 2>/dev/null || echo "  (no runner pods yet)"
+	@echo ""
+	@echo "════ Events — $(ARC_NAMESPACE) (newest last, last 15) ══════"
+	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get events -n $(ARC_NAMESPACE) --sort-by='.lastTimestamp' 2>/dev/null | tail -15 \
+	  || echo "  (no events)"
+
+# ── One-shot setup: charts + images + apply ───────────────────────────────────
+arc-local-setup:
+	bash $(CURDIR)/scripts/arc-local-setup.sh

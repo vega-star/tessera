@@ -38,8 +38,9 @@ ARC_ENT_MAKEFILE ?= arc.mk
 	init workspace plan apply destroy output status pods services cluster-delete \
 	arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output \
 	arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster \
+	arc-local-setup arc-local-load-images arc-local-events arc-local-debug \
 	arc-init arc-plan arc-apply arc-destroy arc-output \
-	clean
+	clean clean-all setup
 
 help:
 	@echo "Panoptes local CI helpers"
@@ -98,17 +99,23 @@ help:
 	@echo "  make cluster-delete   Delete local kind cluster"
 	@echo ""
 	@echo "Local ARC targets (Actions Runner Controller on kind)"
-	@echo "  Prerequisite: export TF_VAR_github_token=<PAT>"
+	@echo "  Quick start: cp secrets.tfvars.example secrets.tfvars  # fill github_token"
+	@echo "               make arc-local-setup"
+	@echo "  make arc-local-setup            Full bootstrap: charts + images + apply"
 	@echo "  make arc-local-pull-charts      Pre-pull ARC chart tarballs"
+	@echo "  make arc-local-load-images      Pre-load controller image into kind"
 	@echo "  make arc-local-check-cluster    Verify kind cluster is reachable"
 	@echo "  make arc-local-init             Initialize local-arc Terraform"
 	@echo "  make arc-local-plan             Plan local ARC deployment"
 	@echo "  make arc-local-apply            Deploy ARC onto the local kind cluster"
 	@echo "  make arc-local-destroy          Remove ARC from the local cluster"
 	@echo "  make arc-local-output           Show local-arc Terraform outputs"
-	@echo "  make arc-local-status           Show ARC Helm releases on the local cluster"
-	@echo "  make arc-local-runners          Show runner pods"
-	@echo "  make arc-local-logs             Tail ARC controller logs"
+	@echo "  Observability"
+	@echo "  make arc-local-debug           Full snapshot: releases + pods + events"
+	@echo "  make arc-local-events          Kubelet events (use when pod is not running)"
+	@echo "  make arc-local-status          Helm release status + pod summary"
+	@echo "  make arc-local-runners         Show runner pods"
+	@echo "  make arc-local-logs            Tail controller logs (running pod only)"
 	@echo ""
 	@echo "Enterprise ARC targets (Actions Runner Controller on any cluster)"
 	@echo "  Prerequisite: export TF_VAR_github_token=<PAT> (or app vars)"
@@ -119,13 +126,16 @@ help:
 	@echo "  make arc-output      Show arc Terraform outputs"
 	@echo ""
 	@echo "Utility"
-	@echo "  make clean            Remove local artifact output directory"
+	@echo "  make setup              Install all host prerequisites and start services"
+	@echo "  make clean              Stop services, remove containers, artifacts, chart tarballs"
+	@echo "                         Add FORCE=1 to skip confirmation prompt"
+	@echo "  make clean-all          Same as clean + Docker volumes and build cache"
 
 # - Wrappers to call into sub-Makefiles for local modules.
 init workspace plan apply destroy output status pods services cluster-delete:
 	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
 
-arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster:
+arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster arc-local-setup arc-local-load-images arc-local-events arc-local-debug:
 	$(MAKE) -C $(LOCAL_ARC_DIR) -f $(LOCAL_ARC_MAKEFILE) $@
 
 arc-init arc-plan arc-apply arc-destroy arc-output:
@@ -277,5 +287,11 @@ self-update-python:
 
 self-update: self-update-dotnet self-update-java self-update-java-medium self-update-python
 
+setup:
+	bash automation/scripts/setup.sh
+
 clean:
-	rm -rf $(ARTIFACT_DIR)
+	bash automation/scripts/clean.sh --no-volumes --no-cache --no-cluster $(if $(FORCE),--force,)
+
+clean-all:
+	bash automation/scripts/clean.sh $(if $(FORCE),--force,)
