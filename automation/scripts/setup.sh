@@ -105,12 +105,22 @@ _print_dep_table || true   # informational only — installs below will fix gaps
 
 # ── 1. Base apt dependencies ──────────────────────────────────────────────────
 _step "Installing base apt dependencies"
+# Check for docker (either engine or desktop)
+_docker_installed=false
+if docker version >/dev/null 2>&1; then
+  _docker_installed=true
+fi
+
 if command -v curl >/dev/null 2>&1 && command -v git  >/dev/null 2>&1 && \
-   command -v jq   >/dev/null 2>&1 && command -v make >/dev/null 2>&1; then
+   command -v jq   >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && \
+   command -v docker >/dev/null 2>&1 && command -v docker-compose >/dev/null 2>&1; then
   _skip
 else
   $SUDO apt-get update -y -qq
-  _apt_install ca-certificates curl git jq make docker.io docker-compose-plugin lsb-release gnupg
+  # Build package list, excluding docker packages if already installed
+  _pkgs="ca-certificates curl git jq make lsb-release gnupg"
+  $_docker_installed || _pkgs="$_pkgs docker.io docker-compose-plugin"
+  _apt_install $_pkgs
   _ok
 fi
 

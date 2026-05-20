@@ -116,7 +116,7 @@ networks:
   local:
     name: local
     driver: bridge
-    external: false
+    external: true
 
   # kind's default bridge network — ArgoCD joins it to reach the control-plane
   # container directly via its DNS name (panoptes-local-control-plane:6443).
