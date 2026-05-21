@@ -36,7 +36,7 @@ ARC_MAKEFILE ?= arc.mk
 	init workspace plan apply destroy output status pods services cluster-delete \
 	arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output \
 	arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster \
-	arc-local-setup arc-local-load-images arc-local-events arc-local-debug \
+	arc-local-setup arc-local-load-images arc-local-events arc-local-debug arc-local-validate \
 	arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
 	clean clean-all setup
 
@@ -115,8 +115,7 @@ help:
 	@echo "  make arc-local-events          Kubelet events (use when pod is not running)"
 	@echo "  make arc-local-status          Helm release status + pod summary"
 	@echo "  make arc-local-runners         Show runner pods"
-	@echo "  make arc-local-logs            Tail controller logs (running pod only)"
-	@echo "  Enterprise (add MODE=enterprise to any arc-* target):"
+	@echo "  make arc-local-logs            Tail controller logs (running pod only)"  @echo "  make arc-local-validate        Validate GitHub App auth, scale set, and listener health"	@echo "  Enterprise (add MODE=enterprise to any arc-* target):"
 	@echo "  make arc-apply MODE=enterprise  Deploy ARC onto the target Kubernetes cluster"
 	@echo "  make arc-destroy MODE=enterprise"
 	@echo "  make arc-output"
@@ -131,7 +130,7 @@ help:
 init workspace plan apply destroy output status pods services cluster-delete:
 	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
 
-arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster arc-local-setup arc-local-load-images arc-local-events arc-local-debug:
+arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster arc-local-setup arc-local-load-images arc-local-events arc-local-debug arc-local-validate:
 	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $(patsubst arc-local-%,arc-%,$@) MODE=local
 
 arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts:
