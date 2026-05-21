@@ -7,7 +7,7 @@ MODE ?= local
 
 .PHONY: arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts arc-setup \
         arc-check-cluster arc-load-images arc-status arc-runners arc-logs arc-events arc-debug \
-        _arc-check-token _arc-check-tfvars
+        arc-validate _arc-check-token _arc-check-tfvars
 
 TF                ?= terraform
 TFVARS            ?= $(MODE).tfvars
@@ -23,8 +23,8 @@ CLUSTER_NAME      ?= panoptes-local
 KUBE_CONTEXT      ?= kind-$(CLUSTER_NAME)
 KUBECONFIG        ?= $(abspath ../../clusters/local/.kube/config)
 
-ARC_NAMESPACE     ?= arc-systems
-RUNNERS_NAMESPACE ?= arc-runners
+ARC_NAMESPACE     ?= $(shell grep -oP 'arc_namespace\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null || echo "arc-systems")
+RUNNERS_NAMESPACE ?= $(shell grep -oP 'namespace\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null | head -1 || echo "arc-runners")
 
 # ── Chart download settings ───────────────────────────────────────────────────
 # Charts are fetched via the OCI Registry HTTP API instead of `helm pull`.
@@ -97,6 +97,7 @@ help:
 	@echo "  make arc-logs     Tail controller logs (running pod only)"
 	@echo "  make arc-events   Kubelet events — use when pod is not running"
 	@echo "  make arc-debug    Full snapshot: releases + pods + events"
+	@echo "  make arc-validate Check GitHub App auth, runner scale set status, and listener health"
 
 _arc-check-token:
 	@[ -n "$(GITHUB_TOKEN)" ] || { \
@@ -241,9 +242,11 @@ arc-check-cluster:
 # Method 3: Build from source → kind load docker-image (requires go ≥ 1.21)
 arc-load-images:
 	@echo "[arc] Pre-loading $(CONTROLLER_IMAGE) into kind cluster '$(CLUSTER_NAME)'..."
-	@if docker pull "$(CONTROLLER_IMAGE)" 2>/dev/null; then \
+	@if docker pull --platform linux/amd64 "$(CONTROLLER_IMAGE)" 2>/dev/null; then \
 	  echo "[arc] Method 1: docker pull succeeded — loading into kind..."; \
-	  kind load docker-image "$(CONTROLLER_IMAGE)" --name "$(CLUSTER_NAME)"; \
+	  docker save "$(CONTROLLER_IMAGE)" | \
+	    docker exec --privileged -i "$(CLUSTER_NAME)-control-plane" \
+	      ctr --namespace=k8s.io images import --snapshotter=overlayfs -; \
 	elif GITHUB_TOKEN="$(GITHUB_TOKEN)" KIND_CLUSTER="$(CLUSTER_NAME)" \
 	    bash "$(CURDIR)/scripts/load-oci-image.sh" "$(CONTROLLER_IMAGE)" 2>/dev/null; then \
 	  echo "[arc] Method 2: OCI download succeeded."; \
@@ -256,6 +259,72 @@ arc-load-images:
 
 arc-setup:
 	@bash "$(CURDIR)/scripts/arc-local-setup.sh"
+
+arc-validate:
+	@echo "[arc] ── Validating ARC GitHub configuration ──────────────────────────────"
+	@echo ""
+	@echo "[arc] 1. Secrets file"
+	@[ -f "$(CURDIR)/$(SECRETS_TFVARS)" ] \
+	  && echo "      ✓ $(SECRETS_TFVARS) exists" \
+	  || { echo "      ✗ $(SECRETS_TFVARS) not found — copy from secrets.tfvars.example"; exit 1; }
+	@_app_id=$$(grep -oP 'github_app_id\s*=\s*"\K[^"]+' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null | head -1); \
+	_inst_id=$$(grep -oP 'github_app_installation_id\s*=\s*"\K[^"]+' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null); \
+	_pem=$$(awk '/BEGIN RSA PRIVATE KEY/,/END RSA PRIVATE KEY/' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null); \
+	[ -n "$$_app_id" ]  || { echo "      ✗ github_app_id missing in $(SECRETS_TFVARS)"; exit 1; }; \
+	[ -n "$$_inst_id" ] || { echo "      ✗ github_app_installation_id missing in $(SECRETS_TFVARS)"; exit 1; }; \
+	[ -n "$$_pem" ]     || { echo "      ✗ github_app_private_key PEM not found in $(SECRETS_TFVARS)"; exit 1; }; \
+	echo "      App ID: $$_app_id  |  Installation ID: $$_inst_id"; \
+	echo "      ✓ All credential fields present"
+	@echo ""
+	@echo "[arc] 2. Controller logs — recent GitHub auth result"
+	@_last_ok=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  logs -n $(ARC_NAMESPACE) deploy/$(shell kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	    get deploy -n $(ARC_NAMESPACE) -o jsonpath='{.items[0].metadata.name}' 2>/dev/null) \
+	  2>/dev/null | grep 'getting access token' | tail -1); \
+	_last_err=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  logs -n $(ARC_NAMESPACE) deploy/$(shell kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	    get deploy -n $(ARC_NAMESPACE) -o jsonpath='{.items[0].metadata.name}' 2>/dev/null) \
+	  2>/dev/null | grep '"level":"error"' | tail -1); \
+	if [ -n "$$_last_err" ]; then \
+	  _code=$$(echo "$$_last_err" | grep -oP 'StatusCode \K[0-9]+' || echo "unknown"); \
+	  _msg=$$(echo "$$_last_err"  | grep -oP '"error":\s*"\K[^"]+' || echo "see controller logs"); \
+	  echo "      ✗ Last error ($$_code): $$_msg"; \
+	  [ "$$_code" = "404" ] && echo "      Hint: GitHub App lacks Administration:Write permission on the repo/org"; \
+	  [ "$$_code" = "401" ] && echo "      Hint: App ID, installation ID, or private key is incorrect"; \
+	else \
+	  echo "      ✓ No errors in controller logs"; \
+	  [ -n "$$_last_ok" ] && echo "      Last auth: $$_last_ok" || true; \
+	fi
+	@echo ""
+	@echo "[arc] 3. Listener pod"
+	@_listener=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get pods -n $(ARC_NAMESPACE) -l app.kubernetes.io/component=runner-scale-set-listener \
+	  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	if [ -z "$$_listener" ]; then \
+	  echo "      ✗ No listener pod found — ARC may not have registered with GitHub yet"; \
+	  echo "      Run: make arc-local-debug"; \
+	else \
+	  _phase=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	    get pod "$$_listener" -n $(ARC_NAMESPACE) -o jsonpath='{.status.phase}' 2>/dev/null); \
+	  echo "      Pod: $$_listener  →  $$_phase"; \
+	  if [ "$$_phase" = "Running" ]; then \
+	    echo "      ✓ Listener is running and connected to GitHub"; \
+	    _stats=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	      logs -n $(ARC_NAMESPACE) "$$_listener" 2>/dev/null \
+	      | grep 'statistics' | tail -1 | grep -oP '"statistics":\s*"\K[^"]+'); \
+	    [ -n "$$_stats" ] && echo "      Stats: $$_stats" || true; \
+	  else \
+	    echo "      ✗ Listener not running (run: make arc-local-events)"; \
+	  fi; \
+	fi
+	@echo ""
+	@echo "[arc] 4. Runner scale sets"
+	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  get AutoscalingRunnerSet -A \
+	  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,MIN:.spec.minRunners,MAX:.spec.maxRunners' \
+	  2>/dev/null || echo "      (none found)"
+	@echo ""
+	@echo "[arc] ── Validation complete ─────────────────────────────────────────────"
 
 arc-status:
 	@echo "[arc] Helm releases:"

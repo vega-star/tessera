@@ -1,0 +1,26 @@
+name: Validate Runner Tools
+
+on:
+  workflow_dispatch:
+    inputs:
+      fail-on-missing:
+        description: Fail the workflow if any required tool is missing or outdated
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+jobs:
+  validate:
+    name: Validate runner tools
+    runs-on: panoptes-arc-local
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate runner tools
+        uses: ./.github/workflows/validate-runner
+        with:
+          fail-on-missing: ${{ inputs.fail-on-missing }}

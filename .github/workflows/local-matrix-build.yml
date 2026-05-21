@@ -1,4 +1,4 @@
-name: Matrix Build (All Projects)
+name: "[Local] Matrix Build (All Projects)"
 
 on:
   workflow_dispatch:

@@ -10,5 +10,5 @@ chart_path       = "../../chart"
 kubeconfig_path  = ".kube/config"
 kind_node_image = "panoptes/kind-node:1.30"
 cluster_image_build_enabled = true
-cluster_image_dockerfile = "../../images/cluster/Dockerfile"
-cluster_image_context = "../../images/cluster"
+cluster_image_dockerfile = "../../images/local_cluster.dockerfile"
+cluster_image_context    = "../../images"
