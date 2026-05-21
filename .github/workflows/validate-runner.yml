@@ -21,6 +21,70 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate runner tools
-        uses: ./.github/workflows/validate-runner
-        with:
-          fail-on-missing: ${{ inputs.fail-on-missing }}
+        shell: bash
+        run: |
+          PKGLIST="${GITHUB_WORKSPACE}/automation/env/pkglist"
+
+          if [ ! -f "$PKGLIST" ]; then
+            echo "::error::pkglist not found at $PKGLIST"
+            exit 1
+          fi
+
+          MISSING=0
+          PASS=0
+
+          _ver_gte() {
+            [ "$(printf '%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]
+          }
+
+          while IFS='|' read -r name min_ver required description; do
+            [[ "$name" =~ ^[[:space:]]*# ]] && continue
+            [[ -z "$name" ]] && continue
+            name="${name// /}"
+            min_ver="${min_ver// /}"
+            required="${required// /}"
+
+            if ! command -v "$name" &>/dev/null; then
+              if [ "$required" = "y" ]; then
+                echo "::warning::MISSING (required) — $name  (min: $min_ver)  $description"
+                MISSING=$((MISSING + 1))
+              else
+                echo "::notice::MISSING (optional) — $name  $description"
+              fi
+              continue
+            fi
+
+            case "$name" in
+              docker)    installed=$(docker version --format '{{.Client.Version}}' 2>/dev/null | head -1) ;;
+              compose)   installed=$(docker compose version --short 2>/dev/null | head -1) ;;
+              kubectl)   installed=$(kubectl version --client -o json 2>/dev/null | jq -r '.clientVersion.gitVersion' | sed 's/^v//') ;;
+              terraform) installed=$(terraform version -json 2>/dev/null | jq -r '.terraform_version') ;;
+              helm)      installed=$(helm version --short 2>/dev/null | sed 's/^v//' | cut -d'+' -f1) ;;
+              kind)      installed=$(kind version 2>/dev/null | awk '{print $2}' | sed 's/^v//') ;;
+              act)       installed=$(act --version 2>/dev/null | awk '{print $NF}' | sed 's/^v//') ;;
+              git)       installed=$(git --version 2>/dev/null | awk '{print $3}') ;;
+              jq)        installed=$(jq --version 2>/dev/null | sed 's/^jq-//') ;;
+              curl)      installed=$(curl --version 2>/dev/null | head -1 | awk '{print $2}') ;;
+              go)        installed=$(go version 2>/dev/null | awk '{print $3}' | sed 's/^go//') ;;
+              make)      installed=$(make --version 2>/dev/null | head -1 | awk '{print $3}') ;;
+              *)         installed=$("$name" --version 2>/dev/null | head -1 | grep -oP '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1) ;;
+            esac
+
+            if [ -z "$installed" ]; then
+              echo "::warning::VERSION UNKNOWN — $name  (min: $min_ver, required: $required)"
+            elif _ver_gte "$installed" "$min_ver"; then
+              echo "  OK   $name  $installed  (min: $min_ver)"
+              PASS=$((PASS + 1))
+            else
+              echo "::warning::OUTDATED — $name  $installed < $min_ver  (required: $required)"
+              [ "$required" = "y" ] && MISSING=$((MISSING + 1))
+            fi
+          done < "$PKGLIST"
+
+          echo ""
+          echo "Results: $PASS passed, $MISSING missing/outdated (required only)"
+
+          if [ "${{ inputs.fail-on-missing }}" = "true" ] && [ "$MISSING" -gt 0 ]; then
+            echo "::error::$MISSING required tool(s) missing or outdated"
+            exit 1
+          fi
