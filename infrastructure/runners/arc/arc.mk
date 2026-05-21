@@ -6,7 +6,7 @@
 MODE ?= local
 
 .PHONY: arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts arc-setup \
-        arc-check-cluster arc-load-images arc-status arc-runners arc-logs arc-events arc-debug \
+        arc-check-cluster arc-load-images _arc-load-image arc-status arc-runners arc-logs arc-events arc-debug \
         arc-validate _arc-check-token _arc-check-tfvars
 
 TF                ?= terraform
@@ -21,7 +21,16 @@ TF_VAR_FILES       = $(TFVARS_FLAG) $(SECRETS_FLAG)
 
 CLUSTER_NAME      ?= panoptes-local
 KUBE_CONTEXT      ?= kind-$(CLUSTER_NAME)
+# Always resolve to an absolute path. The KUBECONFIG env var may be set to a
+# repo-root-relative path (e.g. by setup.sh); that path doesn't work when make
+# is run from the arc subdirectory.  abspath(CURDIR/rel) gives the right result
+# regardless of whether the env var was already set.
+_LOCAL_KUBECONFIG := $(abspath $(CURDIR)/../../clusters/local/.kube/config)
+ifeq ($(MODE),local)
+KUBECONFIG        := $(_LOCAL_KUBECONFIG)
+else
 KUBECONFIG        ?= $(abspath ../../clusters/local/.kube/config)
+endif
 
 ARC_NAMESPACE     ?= $(shell grep -oP 'arc_namespace\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null || echo "arc-systems")
 RUNNERS_NAMESPACE ?= $(shell grep -oP 'namespace\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null | head -1 || echo "arc-runners")
@@ -236,26 +245,48 @@ arc-check-cluster:
 	  exit 1; }
 	@echo "[arc] Cluster '$(CLUSTER_NAME)' is ready."
 
-# ── Image pre-load: pull on host, inject into kind (bypasses in-cluster CDN) ────
-# Method 1: docker pull + kind load docker-image
-# Method 2: OCI API with CDN browser-UA workaround → kind load image-archive
-# Method 3: Build from source → kind load docker-image (requires go ≥ 1.21)
-arc-load-images:
-	@echo "[arc] Pre-loading $(CONTROLLER_IMAGE) into kind cluster '$(CLUSTER_NAME)'..."
-	@if docker pull --platform linux/amd64 "$(CONTROLLER_IMAGE)" 2>/dev/null; then \
-	  echo "[arc] Method 1: docker pull succeeded — loading into kind..."; \
-	  docker save "$(CONTROLLER_IMAGE)" | \
+# ── Image pre-load helper — pull on host then inject into kind ────────────────
+# Bypasses in-cluster ghcr.io CDN auth (403 on anonymous pulls).
+# Uses docker save | ctr import directly to avoid kind's --all-platforms flag.
+# For ghcr.io images, authenticates using the GitHub App credentials in
+# secrets.tfvars via scripts/ghcr-login.sh before pulling.
+_arc-load-image:
+	@echo "[arc]   Pulling $(IMAGE)..."; \
+	_img="$(IMAGE)"; \
+	if echo "$$_img" | grep -q '^ghcr\.io/'; then \
+	  echo "[arc]   Image is on ghcr.io — authenticating via GitHub App..."; \
+	  bash "$(CURDIR)/scripts/ghcr-login.sh" "$(CURDIR)/$(SECRETS_TFVARS)" || \
+	    { echo "[arc]   WARNING: ghcr.io login failed — pull may fail without auth."; }; \
+	fi; \
+	if docker pull --platform linux/amd64 "$$_img"; then \
+	  echo "[arc]   Loading $$_img into kind..."; \
+	  docker save "$$_img" | \
 	    docker exec --privileged -i "$(CLUSTER_NAME)-control-plane" \
 	      ctr --namespace=k8s.io images import --snapshotter=overlayfs -; \
+	  echo "[arc]   ✓ $$_img loaded into kind."; \
 	elif GITHUB_TOKEN="$(GITHUB_TOKEN)" KIND_CLUSTER="$(CLUSTER_NAME)" \
-	    bash "$(CURDIR)/scripts/load-oci-image.sh" "$(CONTROLLER_IMAGE)" 2>/dev/null; then \
-	  echo "[arc] Method 2: OCI download succeeded."; \
+	    bash "$(CURDIR)/scripts/load-oci-image.sh" "$$_img" 2>/dev/null; then \
+	  echo "[arc]   ✓ $$_img loaded via OCI download."; \
 	else \
-	  echo "[arc] Methods 1+2 failed (CDN block) — building from source..."; \
-	  bash "$(CURDIR)/scripts/build-controller.sh" \
-	    "$(ARC_VERSION)" "$(CLUSTER_NAME)" "$(CONTROLLER_IMAGE)"; \
+	  echo "[arc]   WARNING: could not pre-load $$_img — in-cluster pull will be attempted."; \
 	fi
-	@echo "[arc] Controller image is ready in '$(CLUSTER_NAME)'."
+
+# ── Image pre-load: controller + all runner images defined in the active tfvars ─
+arc-load-images:
+	@echo "[arc] Pre-loading images into kind cluster '$(CLUSTER_NAME)'..."
+	@$(MAKE) -f "$(CURDIR)/arc.mk" _arc-load-image IMAGE="$(CONTROLLER_IMAGE)" \
+	  CLUSTER_NAME="$(CLUSTER_NAME)" GITHUB_TOKEN="$(GITHUB_TOKEN)"
+	@echo "[arc] Loading runner images from $(TFVARS)..."
+	@_runner_images=$$(grep -oP 'runner_image\s*=\s*(optional\([^,]+,\s*)?"?\K[^")\s]+' \
+	  "$(CURDIR)/$(TFVARS)" 2>/dev/null | sort -u); \
+	[ -n "$$_runner_images" ] || { \
+	  echo "[arc]   No runner_image entries found in $(TFVARS) — using default ghcr.io/actions/runner:latest"; \
+	  _runner_images="ghcr.io/actions/runner:latest"; }; \
+	for _img in $$_runner_images; do \
+	  $(MAKE) -f "$(CURDIR)/arc.mk" _arc-load-image IMAGE="$$_img" \
+	    CLUSTER_NAME="$(CLUSTER_NAME)" GITHUB_TOKEN="$(GITHUB_TOKEN)"; \
+	done
+	@echo "[arc] All images are ready in '$(CLUSTER_NAME)'."
 
 arc-setup:
 	@bash "$(CURDIR)/scripts/arc-local-setup.sh"

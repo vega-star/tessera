@@ -32,8 +32,9 @@ resource "helm_release" "arc_runner_set" {
       template = {
         spec = {
           containers = [{
-            name  = "runner"
-            image = each.value.runner_image
+            name    = "runner"
+            image   = each.value.runner_image
+            command = ["/home/runner/run.sh"]
           }]
         }
       }

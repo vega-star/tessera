@@ -36,3 +36,6 @@ __pycache__/
 # .NET
 **/bin/
 **/obj/
+
+# Personal Toolkit
+deep-cleanse
