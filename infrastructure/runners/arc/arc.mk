@@ -100,10 +100,12 @@ help:
 
 _arc-check-token:
 	@[ -n "$(GITHUB_TOKEN)" ] || { \
-	  echo "ERROR: GitHub token not found. Provide it via one of:"; \
-	  echo "  1. secrets.tfvars:  github_token = \"ghp_...\""; \
-	  echo "  2. env var:         export TF_VAR_github_token=<PAT>"; \
-	  exit 1; }
+	  echo "[arc] WARNING: GitHub token not found — OCI chart pull (Method 1) will be skipped."; \
+	  echo "  The source tarball fallback (Method 2, no auth) will be used instead."; \
+	  echo "  To enable OCI pull, provide a token via one of:"; \
+	  echo "    1. secrets.tfvars:  github_token = \"ghp_...\""; \
+	  echo "    2. env var:         export TF_VAR_github_token=<PAT>"; \
+	  true; }
 
 _arc-check-tfvars:
 	@[ -f "$(TFVARS)" ] || { \
