@@ -38,6 +38,7 @@ ARC_MAKEFILE ?= arc.mk
 	arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster \
 	arc-local-setup arc-local-load-images arc-local-events arc-local-debug arc-local-validate \
 	arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
+	arc-status arc-runners arc-logs arc-events arc-debug arc-validate \
 	clean clean-all setup
 
 help:
@@ -115,10 +116,17 @@ help:
 	@echo "  make arc-local-events          Kubelet events (use when pod is not running)"
 	@echo "  make arc-local-status          Helm release status + pod summary"
 	@echo "  make arc-local-runners         Show runner pods"
-	@echo "  make arc-local-logs            Tail controller logs (running pod only)"  @echo "  make arc-local-validate        Validate GitHub App auth, scale set, and listener health"	@echo "  Enterprise (add MODE=enterprise to any arc-* target):"
-	@echo "  make arc-apply MODE=enterprise  Deploy ARC onto the target Kubernetes cluster"
-	@echo "  make arc-destroy MODE=enterprise"
-	@echo "  make arc-output"
+	@echo "  make arc-local-logs            Tail controller logs (running pod only)"  @echo "  make arc-local-validate        Validate GitHub App auth, scale set, and listener health"
+	@echo "  Enterprise targets (MODE=enterprise is the default for bare arc-* targets):"
+	@echo "  make arc-apply                  Deploy ARC onto the target Kubernetes cluster"
+	@echo "  make arc-destroy                Remove ARC from the target cluster"
+	@echo "  make arc-status                 Helm releases + controller pods"
+	@echo "  make arc-runners                Show runner pods"
+	@echo "  make arc-logs                   Tail controller logs"
+	@echo "  make arc-events                 Events in ARC namespace"
+	@echo "  make arc-debug                  Full snapshot: releases + pods + events"
+	@echo "  make arc-validate               Credentials, controller logs, scale set status"
+	@echo "  make arc-output                 Show Terraform outputs"
 	@echo ""
 	@echo "Utility"
 	@echo "  make setup              Install all host prerequisites and start services"
@@ -133,7 +141,8 @@ init workspace plan apply destroy output status pods services cluster-delete:
 arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster arc-local-setup arc-local-load-images arc-local-events arc-local-debug arc-local-validate:
 	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $(patsubst arc-local-%,arc-%,$@) MODE=local
 
-arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts:
+arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
+arc-status arc-runners arc-logs arc-events arc-debug arc-validate:
 	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $@ MODE=enterprise
 
 # - Root-level commands

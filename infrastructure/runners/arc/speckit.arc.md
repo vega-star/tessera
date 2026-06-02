@@ -14,14 +14,21 @@ infrastructure/
 │   ├── arc/            ← this directory
 │   │   ├── module/     ← shared Terraform module (controller + runner sets)
 │   │   ├── main.tf     ← root: provider config + module call
-│   │   ├── variables.tf
-│   │   ├── outputs.tf
-│   │   ├── versions.tf
-│   │   ├── local.tfvars           ← local mode defaults (committed)
-│   │   ├── enterprise.tfvars.example  ← enterprise template (copy → enterprise.tfvars)
-│   │   ├── secrets.tfvars.example ← secrets template (copy → secrets.tfvars, gitignored)
-│   │   ├── arc.mk                 ← unified Makefile (MODE=local|enterprise)
-│   │   └── scripts/               ← local-only helper scripts
+│   │   ├── variables.tf / outputs.tf / versions.tf
+│   │   ├── arc.mk                     ← unified Makefile (MODE=local|enterprise)
+│   │   ├── INSTRUCTIONS.md            ← local/enterprise overview and file layout
+│   │   ├── local.tfvars               ← local mode defaults (committed)
+│   │   ├── enterprise.tfvars          ← gitignored; copy from enterprise.tfvars.example
+│   │   ├── enterprise.tfvars.example  ← enterprise template
+│   │   ├── local/                     ← local-mode workspace
+│   │   │   ├── secrets.tfvars         ← gitignored PAT for local mode
+│   │   │   └── LOCAL_GUIDE.md
+│   │   ├── enterprise/                ← enterprise-mode workspace
+│   │   │   ├── secrets.tfvars         ← gitignored PAT / App credentials
+│   │   │   ├── secrets.tfvars.example
+│   │   │   └── ENTERPRISE_GUIDE.md
+│   │   ├── charts/                    ← cached .tgz files (gitignored, re-downloadable)
+│   │   └── scripts/                   ← local-only helper scripts
 │   └── self-host/      ← static Docker runner (no Kubernetes, manual token)
 ```
 
@@ -33,14 +40,14 @@ ARC and `self-host` are parallel runner strategies. You can mix them: run `self-
 
 | | `MODE=local` (default) | `MODE=enterprise` |
 |---|---|---|
-| Target cluster | Local kind cluster | Any kubeconfig context |
-| tfvars file | `local.tfvars` (committed) | `enterprise.tfvars` (copy from example) |
-| Auth | PAT only | PAT **or** GitHub App |
-| Controller image | Pre-loaded via `arc-load-images` | Pulled by in-cluster containerd |
+| Target cluster | Local kind cluster | Any kubeconfig context — **can also target kind** |
+| tfvars file | `local/local.tfvars` (gitignored, fill from `local.tfvars.example`) | `enterprise/enterprise.tfvars` (gitignored, fill from `enterprise.tfvars.example`) |
+| Auth | PAT or GitHub App | PAT or GitHub App |
+| Controller image | Pre-loaded via `arc-load-images` (kind auto-detected) | Pulled by in-cluster containerd |
 | Controller timeout | 600 s | 300 s |
 | Min/max runners | 0 / 5 | 1 / 10 (adjust in tfvars) |
 
-The only difference from a user's perspective is the `MODE=` flag (or none for local) and the tfvars file.
+> `MODE=` is a config-directory selector. Both modes use the same Terraform module and targets. Image pre-loading is auto-detected from `kube_context`: contexts starting with `kind-` trigger pre-loading; all others skip it. Enterprise mode can target the local kind cluster by setting the appropriate `kubeconfig_path` and `kube_context` in its tfvars — `MODE=local` is the recommended path for the full local setup wizard.
 
 ---
 
@@ -105,18 +112,25 @@ For local mode, the kind cluster must be running: `make apply` from the repo roo
 # 1. Cluster must be running
 make apply
 
-# 2. Copy secrets template and fill in your GitHub PAT
-cp infrastructure/runners/arc/secrets.tfvars.example \
-   infrastructure/runners/arc/secrets.tfvars
-# Edit: github_token = "ghp_..."
+# 2. Copy the config template and review it
+cp infrastructure/runners/arc/local/local.tfvars.example \
+   infrastructure/runners/arc/local/local.tfvars
+# Review: github_config_url, arc_namespace, runner_pools
 
-# 3. Full bootstrap (charts + images + apply)
+# 3. Copy secrets template and fill in credentials
+cp infrastructure/runners/arc/local/secrets.tfvars.example \
+   infrastructure/runners/arc/local/secrets.tfvars
+# Edit: github_token = "ghp_..." (PAT) or fill in App credentials
+
+# 4. Full bootstrap (charts + images + apply)
 make arc-local-setup
 
-# 4. Verify
+# 5. Verify
+make arc-local-validate
 make arc-local-status
-make arc-local-runners
 ```
+
+See `local/LOCAL_GUIDE.md` for the full step-by-step.
 
 ---
 
@@ -124,21 +138,26 @@ make arc-local-runners
 
 ```sh
 # 1. Copy and fill in the enterprise tfvars
-cd infrastructure/runners/arc
-cp enterprise.tfvars.example enterprise.tfvars
-$EDITOR enterprise.tfvars   # set github_config_url, kube_context, runner_pools
+cp infrastructure/runners/arc/enterprise/enterprise.tfvars.example \
+   infrastructure/runners/arc/enterprise/enterprise.tfvars
+$EDITOR infrastructure/runners/arc/enterprise/enterprise.tfvars
+# Set: kubeconfig_path, kube_context, github_config_url, runner_pools
 
-# 2. Export credentials
-export TF_VAR_github_token=ghp_xxxx   # if auth_type = pat
-# or set github_app_* vars if auth_type = app
+# 2. Copy and fill in secrets
+cp infrastructure/runners/arc/enterprise/secrets.tfvars.example \
+   infrastructure/runners/arc/enterprise/secrets.tfvars
+$EDITOR infrastructure/runners/arc/enterprise/secrets.tfvars
+# Set: github_token = "ghp_..." (PAT) or fill in App credentials
 
 # 3. Deploy
 make arc-apply MODE=enterprise
 
 # 4. Verify
-make arc-output MODE=enterprise
-kubectl get pods -n arc-runners
+make arc-validate MODE=enterprise
+make arc-status MODE=enterprise
 ```
+
+See `enterprise/ENTERPRISE_GUIDE.md` for credentials, GitHub App auth, and troubleshooting.
 
 ---
 
@@ -164,8 +183,15 @@ The `arc-local-*` root Makefile aliases map to `arc-*` with `MODE=local`, so exi
 | `make arc-local-logs` | `arc-logs MODE=local` | Tail controller logs |
 | `make arc-local-events` | `arc-events MODE=local` | Kubelet events (ImagePullBackOff) |
 | `make arc-local-debug` | `arc-debug MODE=local` | Full snapshot: releases + pods + events |
-| `make arc-apply MODE=enterprise` | `arc-apply MODE=enterprise` | Deploy to any cluster |
-| `make arc-destroy MODE=enterprise` | `arc-destroy MODE=enterprise` | Remove from any cluster |
+| `make arc-local-validate` | `arc-validate MODE=local` | GitHub App auth, scale set, listener health |
+| `make arc-apply` | `arc-apply MODE=enterprise` | Deploy to any cluster |
+| `make arc-destroy` | `arc-destroy MODE=enterprise` | Remove from any cluster |
+| `make arc-status` | `arc-status MODE=enterprise` | Helm releases + controller pods |
+| `make arc-runners` | `arc-runners MODE=enterprise` | Show runner pods |
+| `make arc-logs` | `arc-logs MODE=enterprise` | Tail controller logs |
+| `make arc-events` | `arc-events MODE=enterprise` | Events in ARC namespace |
+| `make arc-debug` | `arc-debug MODE=enterprise` | Full snapshot: releases + pods + events |
+| `make arc-validate` | `arc-validate MODE=enterprise` | Credentials, controller logs, scale set status |
 
 ---
 
@@ -176,7 +202,7 @@ The `arc-local-*` root Makefile aliases map to `arc-*` with `MODE=local`, so exi
 A single `GITHUB_TOKEN` (or `TF_VAR_github_token`) is used for both modes. Token resolution order:
 1. `GITHUB_TOKEN` env var
 2. `TF_VAR_github_token` env var
-3. `github_token` field in `secrets.tfvars`
+3. `github_token` field in `$(MODE)/secrets.tfvars` (i.e., `local/secrets.tfvars` or `enterprise/secrets.tfvars`)
 
 ### Runner registration
 

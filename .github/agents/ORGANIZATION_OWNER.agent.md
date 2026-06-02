@@ -3,6 +3,7 @@ name: Organization Owner
 description: Replaces organizational placeholders across the project and prepares all enterprise-facing components for real deployment. Identifies every hardcoded string with org-level meaning that is not yet wrapped in the [ENT]/[ent] convention and substitutes the correct enterprise values. Has strict guardrails — local infrastructure, Dockerfiles, Makefile, and local tooling are out of scope.
 model: Claude Sonnet 4.6
 tools: [vscode, read, edit, search, todo]
+applyTo: ["organizations/Local-Automation/manage-repos/**", "organizations/Local-Actions/**", "organizations/Local-Core/**", "automation/speckits/**"]
 ---
 
 # Organization Owner

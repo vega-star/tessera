@@ -1,0 +1,39 @@
+# Enterprise mode — ARC on any Kubernetes cluster (cloud, on-prem, or another kind cluster).
+# Copy to enterprise.tfvars and fill in the cluster-specific values.
+#
+# To target the local kind cluster instead, use MODE=local (local/local.tfvars.example).
+
+kubeconfig_path   = "~/.kube/config"  # absolute path or ~ (expanded automatically)
+kube_context      = ""                # empty = use current-context in kubeconfig
+github_config_url = "https://github.com/vega-star/panoptes"  # repo or org URL
+
+arc_version        = "0.9.3"
+arc_namespace      = "arc-systems"
+controller_timeout = 300
+
+# Authentication type: "pat" or "app".
+# PAT is the simplest starting point. GitHub App is recommended for production
+# and org-level runners (supports automatic token rotation and fine-grained permissions).
+auth_type = "pat"
+# auth_type = "app"  # see secrets.tfvars.example for required App credential fields
+
+# Runner pools — each entry becomes one Helm release (one GitHub scale set).
+# The map key is the Helm release name.
+# runner_scale_set_name is the label used in runs-on: in workflow files.
+runner_pools = {
+  "arc-runner-set" = {
+    namespace             = "arc-runners"
+    runner_scale_set_name = "panoptes-arc"
+    runner_image          = "ghcr.io/actions/actions-runner:latest"
+    container_mode        = "dind"
+    min_runners           = 1
+    max_runners           = 10
+  }
+  "arc-runner-builds" = {
+    namespace             = "arc-runners"
+    runner_scale_set_name = "panoptes-arc-builds"
+    runner_image          = "panoptes/general-runner:1.0"
+    min_runners           = 0
+    max_runners           = 5
+  }
+}

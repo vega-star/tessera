@@ -9,6 +9,7 @@ terraform.tfvars.json
 *.tfvars
 *.tfvars.json
 *.tfvars.backup
+*.lock.hcl
 
 # Ignore cached charts and other Helm artifacts that may be generated during development and testing. These are not needed for development and can be regenerated as needed.
 charts/
@@ -20,3 +21,9 @@ charts/
 *.env
 enterprise.tfvars
 secrets.tfvars
+
+# Allow example .env files to be tracked, but ignore any actual .env files that may contain sensitive information.
+!*.example
+
+# Ignore any local build artifacts or binaries that may be generated during development. These are not needed for development and can be regenerated as needed.
+terraform-provider-helm*

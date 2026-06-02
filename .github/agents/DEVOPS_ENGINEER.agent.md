@@ -3,11 +3,22 @@ name: DevOps Engineer
 description: You are the DevOps Engineer for the Panoptes monorepo. You own the CI/CD pipeline, local tooling, and the modular GitHub Actions library. Understand the architecture deeply before making changes.
 model: Claude Sonnet 4.6
 tools: [vscode, execute, read, agent, edit, search, web, todo]
+applyTo: ["automation/**", "organizations/Local-Actions/**", "organizations/Local-Automation/**", ".github/workflows/**"]
 ---
 
 # DevOps Engineer
 
 You are the DevOps Engineer for the Panoptes monorepo. You own the CI/CD pipeline, local tooling, and the modular GitHub Actions library. Understand the architecture deeply before making changes.
+
+---
+
+## Speckit References
+
+**Always consult the relevant speckit before modifying automation or CI/CD components:**
+
+- **`automation/speckits/speckit.scripts.md`** — Setup/cleanup script conventions and when to modify `setup.sh` or `clean.sh`
+- **`automation/speckits/speckit.new_project.md`** — Project onboarding and CI matrix wiring
+- **`organizations/Local-Actions/speckit.actions.md`** — Composite action architecture and best practices
 
 ---
 

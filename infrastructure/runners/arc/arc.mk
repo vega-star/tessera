@@ -9,28 +9,41 @@ MODE ?= local
         arc-check-cluster arc-load-images _arc-load-image arc-status arc-runners arc-logs arc-events arc-debug \
         arc-validate _arc-check-token _arc-check-tfvars
 
-TF                ?= terraform
-TFVARS            ?= $(MODE).tfvars
-SECRETS_TFVARS    ?= secrets.tfvars
-WORKSPACE         ?= default
+TF        ?= terraform
+WORKSPACE ?= default
+
+# Config files live in the mode subdirectory.
+# local mode:      local/local.tfvars      + local/secrets.tfvars
+# enterprise mode: enterprise/enterprise.tfvars + enterprise/secrets.tfvars
+TFVARS         ?= $(MODE)/$(MODE).tfvars
+SECRETS_TFVARS ?= $(MODE)/secrets.tfvars
 
 # Pass each var-file only when the file actually exists.
-TFVARS_FLAG        = $(if $(wildcard $(TFVARS)),-var-file=$(TFVARS),)
-SECRETS_FLAG       = $(if $(wildcard $(SECRETS_TFVARS)),-var-file=$(SECRETS_TFVARS),)
-TF_VAR_FILES       = $(TFVARS_FLAG) $(SECRETS_FLAG)
+TFVARS_FLAG  = $(if $(wildcard $(TFVARS)),-var-file=$(TFVARS),)
+SECRETS_FLAG = $(if $(wildcard $(SECRETS_TFVARS)),-var-file=$(SECRETS_TFVARS),)
 
-CLUSTER_NAME      ?= panoptes-local
-KUBE_CONTEXT      ?= kind-$(CLUSTER_NAME)
-# Always resolve to an absolute path. The KUBECONFIG env var may be set to a
-# repo-root-relative path (e.g. by setup.sh); that path doesn't work when make
-# is run from the arc subdirectory.  abspath(CURDIR/rel) gives the right result
-# regardless of whether the env var was already set.
-_LOCAL_KUBECONFIG := $(abspath $(CURDIR)/../../clusters/local/.kube/config)
-ifeq ($(MODE),local)
-KUBECONFIG        := $(_LOCAL_KUBECONFIG)
-else
-KUBECONFIG        ?= $(abspath ../../clusters/local/.kube/config)
-endif
+# ── Kubeconfig resolution — always read from the active tfvars ────────────────
+# Handles ~ expansion (sed) and relative paths (abspath from arc/).
+# local/local.tfvars sets: kubeconfig_path = "../../clusters/local/.kube/config"
+# enterprise/enterprise.tfvars sets: kubeconfig_path = "~/.kube/config"
+_KB_RAW      := $(shell grep -oP 'kubeconfig_path\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null | head -1)
+_KB_EXP      := $(if $(_KB_RAW),$(shell echo "$(_KB_RAW)" | sed 's|^~|$(HOME)|'),$(HOME)/.kube/config)
+KUBECONFIG   ?= $(if $(filter /%,$(_KB_EXP)),$(_KB_EXP),$(abspath $(CURDIR)/$(_KB_EXP)))
+KUBE_CONTEXT ?= $(shell grep -oP 'kube_context\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null | head -1)
+
+# Always pass the resolved absolute kubeconfig path to Terraform so ~ and
+# relative paths are expanded consistently for both modes.
+_KB_OVERRIDE  = $(if $(wildcard $(TFVARS)),-var "kubeconfig_path=$(KUBECONFIG)",)
+TF_VAR_FILES  = $(TFVARS_FLAG) $(SECRETS_FLAG) $(_KB_OVERRIDE)
+
+# Derive kind cluster name from kube_context (kind-<name> → <name>).
+# _KIND_CLUSTER is empty for non-kind contexts — used to gate image pre-loading.
+_KIND_CLUSTER := $(patsubst kind-%,%,$(filter kind-%,$(KUBE_CONTEXT)))
+CLUSTER_NAME  ?= $(or $(_KIND_CLUSTER),panoptes-local)
+
+# ── Shared kubectl / helm invocation shortcuts ────────────────────────────────
+_KC = --kubeconfig "$(KUBECONFIG)" $(if $(KUBE_CONTEXT),--context "$(KUBE_CONTEXT)",)
+_HC = --kubeconfig "$(KUBECONFIG)" $(if $(KUBE_CONTEXT),--kube-context "$(KUBE_CONTEXT)",)
 
 ARC_NAMESPACE     ?= $(shell grep -oP 'arc_namespace\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null || echo "arc-systems")
 RUNNERS_NAMESPACE ?= $(shell grep -oP 'namespace\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null | head -1 || echo "arc-runners")
@@ -78,20 +91,21 @@ help:
 	@echo "  Usage:  make arc-apply [MODE=local|enterprise]"
 	@echo "  Default MODE is 'local' (kind cluster)."
 	@echo ""
-	@echo "  Quick start (local):"
-	@echo "    cp secrets.tfvars.example secrets.tfvars  # fill in github_token"
-	@echo "    make arc-setup                            # full bootstrap: charts + images + apply"
+	@echo "  Quick start (local kind cluster):"
+	@echo "    cp local/local.tfvars.example local/local.tfvars     # review github_config_url"
+	@echo "    cp local/secrets.tfvars.example local/secrets.tfvars # fill in credentials"
+	@echo "    make arc-setup                                        # full bootstrap"
 	@echo "  — or step-by-step —"
 	@echo "    export TF_VAR_github_token=<PAT> && make arc-apply"
 	@echo ""
-	@echo "  Quick start (enterprise):"
-	@echo "    cp enterprise.tfvars.example enterprise.tfvars && \$$EDITOR enterprise.tfvars"
-	@echo "    export TF_VAR_github_token=<PAT>  (or configure GitHub App in secrets.tfvars)"
+	@echo "  Quick start (enterprise — any cluster):"
+	@echo "    cp enterprise/enterprise.tfvars.example enterprise/enterprise.tfvars && \$$EDITOR enterprise/enterprise.tfvars"
+	@echo "    cp enterprise/secrets.tfvars.example enterprise/secrets.tfvars && \$$EDITOR enterprise/secrets.tfvars"
 	@echo "    make arc-apply MODE=enterprise"
 	@echo ""
 	@echo "  Deployment"
 	@echo "  make arc-setup [MODE=local]       Full bootstrap: charts + images + apply"
-	@echo "  make arc-check-cluster            Verify kind cluster is reachable (local only)"
+	@echo "  make arc-check-cluster            Verify kind cluster is reachable (local) / kubeconfig (enterprise)"
 	@echo "  make arc-load-images              Pre-load controller image into kind (local only)"
 	@echo "  make arc-pull-charts              Download ARC chart tarballs (both modes)"
 	@echo "  make arc-init                     terraform init"
@@ -100,32 +114,28 @@ help:
 	@echo "  make arc-destroy [MODE=...]       terraform destroy"
 	@echo "  make arc-output                   Show Terraform outputs (incl. runs-on label)"
 	@echo ""
-	@echo "  Observability (local mode)"
+	@echo "  Observability (both modes)"
 	@echo "  make arc-status   Helm release status + pod summary"
 	@echo "  make arc-runners  Show runner pods"
 	@echo "  make arc-logs     Tail controller logs (running pod only)"
-	@echo "  make arc-events   Kubelet events — use when pod is not running"
+	@echo "  make arc-events   Namespace events — use when pod is not running"
 	@echo "  make arc-debug    Full snapshot: releases + pods + events"
-	@echo "  make arc-validate Check GitHub App auth, runner scale set status, and listener health"
+	@echo "  make arc-validate Check GitHub auth, runner scale set status, and listener health"
 
 _arc-check-token:
 	@[ -n "$(GITHUB_TOKEN)" ] || { \
 	  echo "[arc] WARNING: GitHub token not found — OCI chart pull (Method 1) will be skipped."; \
 	  echo "  The source tarball fallback (Method 2, no auth) will be used instead."; \
 	  echo "  To enable OCI pull, provide a token via one of:"; \
-	  echo "    1. secrets.tfvars:  github_token = \"ghp_...\""; \
+	  echo "    1. $(SECRETS_TFVARS):  github_token = \"ghp_...\""; \
 	  echo "    2. env var:         export TF_VAR_github_token=<PAT>"; \
 	  true; }
 
 _arc-check-tfvars:
 	@[ -f "$(TFVARS)" ] || { \
 	  echo "ERROR: $(TFVARS) not found."; \
-	  if [ "$(MODE)" = "enterprise" ]; then \
-	    echo "  Copy the template and fill in the values:"; \
-	    echo "    cp enterprise.tfvars.example enterprise.tfvars"; \
-	  else \
-	    echo "  local.tfvars is committed and should already exist."; \
-	  fi; \
+	  echo "  Copy the template and fill in the values:"; \
+	  echo "    cp $(MODE)/$(MODE).tfvars.example $(TFVARS)"; \
 	  exit 1; }
 
 # ── Chart download: OCI first, source tarball fallback ───────────────────────
@@ -223,33 +233,35 @@ arc-destroy: arc-init _arc-check-tfvars
 arc-output:
 	$(TF) output
 
-# ── Mode-specific targets ─────────────────────────────────────────────────────
-# local:      cluster check, image pre-loading, and observability targets
-# enterprise: no-ops for cluster/image targets; observability via plain kubectl
-ifeq ($(MODE),local)
-
+# ── Cluster check — kind and any kubeconfig target ────────────────────────────
+# For kind clusters (kube_context = "kind-<name>"), also verifies the cluster
+# is running via `kind get clusters`. For all other clusters, only the
+# kubeconfig file and kubectl connectivity are checked.
 arc-check-cluster:
-	@echo "[arc] Checking kind cluster '$(CLUSTER_NAME)'..."
-	@kind get clusters 2>/dev/null | grep -Fxq "$(CLUSTER_NAME)" || { \
-	  echo "ERROR: kind cluster '$(CLUSTER_NAME)' is not running."; \
-	  echo "  Start it first:  make apply  (from the repo root)"; \
-	  exit 1; }
+	@echo "[arc] Checking cluster ($(or $(KUBE_CONTEXT),current context))..."
 	@[ -f "$(KUBECONFIG)" ] || { \
 	  echo "ERROR: kubeconfig not found at $(KUBECONFIG)."; \
-	  echo "  Recreate it with:  make apply"; \
+	  echo "  Update kubeconfig_path in $(TFVARS)."; \
 	  exit 1; }
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get nodes -o name >/dev/null 2>&1 || { \
-	  echo "ERROR: cannot reach cluster '$(CLUSTER_NAME)' via kubectl."; \
-	  echo "  Check cluster health:  make status"; \
+	@if [ -n "$(_KIND_CLUSTER)" ]; then \
+	  kind get clusters 2>/dev/null | grep -Fxq "$(_KIND_CLUSTER)" || { \
+	    echo "ERROR: kind cluster '$(_KIND_CLUSTER)' is not running."; \
+	    echo "  Start it first:  make apply  (from the repo root)"; \
+	    exit 1; }; \
+	fi
+	@kubectl $(_KC) get nodes -o name >/dev/null 2>&1 || { \
+	  echo "ERROR: cannot reach cluster. Check kubeconfig_path and kube_context in $(TFVARS)."; \
 	  exit 1; }
-	@echo "[arc] Cluster '$(CLUSTER_NAME)' is ready."
+	@echo "[arc] Cluster is ready."
 
-# ── Image pre-load helper — pull on host then inject into kind ────────────────
-# Bypasses in-cluster ghcr.io CDN auth (403 on anonymous pulls).
+# ── Image pre-loading ─────────────────────────────────────────────────────────
+# Runs only when targeting a kind cluster (kube_context starts with "kind-").
+# Automatically skipped for non-kind clusters — images are pulled by
+# in-cluster containerd in that case.
+#
 # Uses docker save | ctr import directly to avoid kind's --all-platforms flag.
-# For ghcr.io images, authenticates using the GitHub App credentials in
-# secrets.tfvars via scripts/ghcr-login.sh before pulling.
+# For ghcr.io images, authenticates using credentials from secrets.tfvars via
+# scripts/ghcr-login.sh before pulling.
 _arc-load-image:
 	@echo "[arc]   Pulling $(IMAGE)..."; \
 	_img="$(IMAGE)"; \
@@ -271,8 +283,11 @@ _arc-load-image:
 	  echo "[arc]   WARNING: could not pre-load $$_img — in-cluster pull will be attempted."; \
 	fi
 
-# ── Image pre-load: controller + all runner images defined in the active tfvars ─
 arc-load-images:
+	@if [ -z "$(_KIND_CLUSTER)" ]; then \
+	  echo "[arc] Not a kind cluster — skipping image pre-load (in-cluster containerd will pull)."; \
+	  exit 0; \
+	fi
 	@echo "[arc] Pre-loading images into kind cluster '$(CLUSTER_NAME)'..."
 	@$(MAKE) -f "$(CURDIR)/arc.mk" _arc-load-image IMAGE="$(CONTROLLER_IMAGE)" \
 	  CLUSTER_NAME="$(CLUSTER_NAME)" GITHUB_TOKEN="$(GITHUB_TOKEN)"
@@ -289,31 +304,105 @@ arc-load-images:
 	@echo "[arc] All images are ready in '$(CLUSTER_NAME)'."
 
 arc-setup:
-	@bash "$(CURDIR)/scripts/arc-local-setup.sh"
+	@if [ -n "$(_KIND_CLUSTER)" ]; then \
+	  bash "$(CURDIR)/scripts/arc-local-setup.sh"; \
+	else \
+	  echo "[arc] Non-kind cluster detected — running arc-apply directly (MODE=$(MODE))."; \
+	  $(MAKE) -f "$(CURDIR)/arc.mk" arc-apply MODE=$(MODE); \
+	fi
+
+# ── Observability ─────────────────────────────────────────────────────────────
+arc-status:
+	@echo "[arc] Helm releases:"
+	@helm $(_HC) list -n $(ARC_NAMESPACE) 2>/dev/null || true
+	@helm $(_HC) list -A --selector 'name!=arc' 2>/dev/null \
+	  | grep -v '^NAME' | grep -v '^arc ' || true
+	@echo ""
+	@echo "[arc] Controller pods:"
+	@kubectl $(_KC) get pods -n $(ARC_NAMESPACE) 2>/dev/null || echo "  (namespace not found)"
+
+arc-runners:
+	@kubectl $(_KC) get pods -n $(RUNNERS_NAMESPACE) 2>/dev/null \
+	  || echo "[arc] No runner pods found (namespace may not exist yet)."
+
+# arc-logs: streams controller logs when the pod is Running.
+# If the pod is in ImagePullBackOff / ErrImagePull the container never started
+# and kubectl logs has nothing to show. The target detects this and redirects
+# to arc-events, which reads kubelet Warning events instead.
+arc-logs:
+	@_pod=$$(kubectl $(_KC) \
+	  get pods -n $(ARC_NAMESPACE) \
+	  -l app.kubernetes.io/name=gha-rs-controller \
+	  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	[ -n "$$_pod" ] || { \
+	  echo "[arc] No controller pod found in $(ARC_NAMESPACE)."; \
+	  echo "  Run 'make arc-status' or 'make arc-events' for details."; \
+	  exit 1; }; \
+	_waiting=$$(kubectl $(_KC) \
+	  get pod "$$_pod" -n $(ARC_NAMESPACE) \
+	  -o jsonpath='{.status.containerStatuses[0].state.waiting.reason}' 2>/dev/null); \
+	if [ "$$_waiting" = "ImagePullBackOff" ] || [ "$$_waiting" = "ErrImagePull" ]; then \
+	  echo "[arc] Pod $$_pod is in $$_waiting — container never started, no logs available."; \
+	  echo "  Use 'make arc-events' to see kubelet pull errors."; \
+	  echo "  Fix:  make arc-load-images  (pre-loads controller image into kind)"; \
+	  exit 1; \
+	fi; \
+	kubectl $(_KC) -n $(ARC_NAMESPACE) logs "$$_pod" -f
+
+# arc-events: kubelet events for the ARC controller namespace.
+arc-events:
+	@echo "[arc] Events in $(ARC_NAMESPACE) (newest last):"
+	@kubectl $(_KC) get events -n $(ARC_NAMESPACE) --sort-by='.lastTimestamp' 2>/dev/null \
+	  || echo "  (no events or namespace not found)"
+
+# arc-debug: full cluster snapshot — releases, pods, and events in one view.
+arc-debug:
+	@echo "════ Helm releases ════════════════════════════════════════"
+	@helm $(_HC) list -A 2>/dev/null || true
+	@echo ""
+	@echo "════ Controller pods ($(ARC_NAMESPACE)) ═══════════════════"
+	@kubectl $(_KC) get pods -n $(ARC_NAMESPACE) -o wide 2>/dev/null \
+	  || echo "  (namespace not found)"
+	@echo ""
+	@echo "════ Runner pods ($(RUNNERS_NAMESPACE)) ════════════════════"
+	@kubectl $(_KC) get pods -n $(RUNNERS_NAMESPACE) -o wide 2>/dev/null \
+	  || echo "  (no runner pods yet)"
+	@echo ""
+	@echo "════ Events — $(ARC_NAMESPACE) (newest last, last 15) ══════"
+	@kubectl $(_KC) get events -n $(ARC_NAMESPACE) \
+	  --sort-by='.lastTimestamp' 2>/dev/null | tail -15 \
+	  || echo "  (no events)"
 
 arc-validate:
-	@echo "[arc] ── Validating ARC GitHub configuration ──────────────────────────────"
+	@echo "[arc] ── Validating ARC configuration (MODE=$(MODE)) ─────────────────────"
 	@echo ""
 	@echo "[arc] 1. Secrets file"
 	@[ -f "$(CURDIR)/$(SECRETS_TFVARS)" ] \
 	  && echo "      ✓ $(SECRETS_TFVARS) exists" \
-	  || { echo "      ✗ $(SECRETS_TFVARS) not found — copy from secrets.tfvars.example"; exit 1; }
-	@_app_id=$$(grep -oP 'github_app_id\s*=\s*"\K[^"]+' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null | head -1); \
-	_inst_id=$$(grep -oP 'github_app_installation_id\s*=\s*"\K[^"]+' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null); \
-	_pem=$$(awk '/BEGIN RSA PRIVATE KEY/,/END RSA PRIVATE KEY/' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null); \
-	[ -n "$$_app_id" ]  || { echo "      ✗ github_app_id missing in $(SECRETS_TFVARS)"; exit 1; }; \
-	[ -n "$$_inst_id" ] || { echo "      ✗ github_app_installation_id missing in $(SECRETS_TFVARS)"; exit 1; }; \
-	[ -n "$$_pem" ]     || { echo "      ✗ github_app_private_key PEM not found in $(SECRETS_TFVARS)"; exit 1; }; \
-	echo "      App ID: $$_app_id  |  Installation ID: $$_inst_id"; \
-	echo "      ✓ All credential fields present"
+	  || { echo "      ✗ $(SECRETS_TFVARS) not found — copy from $(MODE)/secrets.tfvars.example"; exit 1; }
+	@_auth_type=$$(grep -oP 'auth_type\s*=\s*"\K[^"]+' "$(CURDIR)/$(TFVARS)" 2>/dev/null | head -1 || echo "pat"); \
+	if [ "$$_auth_type" = "app" ]; then \
+	  _app_id=$$(grep -oP 'github_app_id\s*=\s*"\K[^"]+' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null | head -1); \
+	  _inst_id=$$(grep -oP 'github_app_installation_id\s*=\s*"\K[^"]+' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null); \
+	  _pem=$$(awk '/BEGIN RSA PRIVATE KEY/,/END RSA PRIVATE KEY/' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null); \
+	  [ -n "$$_app_id" ]  || { echo "      ✗ github_app_id missing in $(SECRETS_TFVARS)"; exit 1; }; \
+	  [ -n "$$_inst_id" ] || { echo "      ✗ github_app_installation_id missing in $(SECRETS_TFVARS)"; exit 1; }; \
+	  [ -n "$$_pem" ]     || { echo "      ✗ github_app_private_key PEM not found in $(SECRETS_TFVARS)"; exit 1; }; \
+	  echo "      App ID: $$_app_id  |  Installation ID: $$_inst_id"; \
+	  echo "      ✓ All GitHub App credential fields present"; \
+	else \
+	  _token=$$(grep -oP 'github_token\s*=\s*"\K[^"]+' "$(CURDIR)/$(SECRETS_TFVARS)" 2>/dev/null | head -1); \
+	  [ -n "$$_token" ] || { echo "      ✗ github_token missing in $(SECRETS_TFVARS)"; exit 1; }; \
+	  echo "      ✓ GitHub PAT present"; \
+	fi
 	@echo ""
 	@echo "[arc] 2. Controller logs — recent GitHub auth result"
-	@_last_ok=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  logs -n $(ARC_NAMESPACE) deploy/$(shell kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	@_last_ok=$$(kubectl $(_KC) \
+	  logs -n $(ARC_NAMESPACE) deploy/$$(kubectl $(_KC) \
 	    get deploy -n $(ARC_NAMESPACE) -o jsonpath='{.items[0].metadata.name}' 2>/dev/null) \
 	  2>/dev/null | grep 'getting access token' | tail -1); \
-	_last_err=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  logs -n $(ARC_NAMESPACE) deploy/$(shell kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	_last_err=$$(kubectl $(_KC) \
+	  logs -n $(ARC_NAMESPACE) deploy/$$(kubectl $(_KC) \
 	    get deploy -n $(ARC_NAMESPACE) -o jsonpath='{.items[0].metadata.name}' 2>/dev/null) \
 	  2>/dev/null | grep '"level":"error"' | tail -1); \
 	if [ -n "$$_last_err" ]; then \
@@ -328,115 +417,31 @@ arc-validate:
 	fi
 	@echo ""
 	@echo "[arc] 3. Listener pod"
-	@_listener=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	@_listener=$$(kubectl $(_KC) \
 	  get pods -n $(ARC_NAMESPACE) -l app.kubernetes.io/component=runner-scale-set-listener \
 	  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
 	if [ -z "$$_listener" ]; then \
 	  echo "      ✗ No listener pod found — ARC may not have registered with GitHub yet"; \
-	  echo "      Run: make arc-local-debug"; \
+	  echo "      Run: make arc-debug MODE=$(MODE)"; \
 	else \
-	  _phase=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	  _phase=$$(kubectl $(_KC) \
 	    get pod "$$_listener" -n $(ARC_NAMESPACE) -o jsonpath='{.status.phase}' 2>/dev/null); \
 	  echo "      Pod: $$_listener  →  $$_phase"; \
 	  if [ "$$_phase" = "Running" ]; then \
 	    echo "      ✓ Listener is running and connected to GitHub"; \
-	    _stats=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	    _stats=$$(kubectl $(_KC) \
 	      logs -n $(ARC_NAMESPACE) "$$_listener" 2>/dev/null \
 	      | grep 'statistics' | tail -1 | grep -oP '"statistics":\s*"\K[^"]+'); \
 	    [ -n "$$_stats" ] && echo "      Stats: $$_stats" || true; \
 	  else \
-	    echo "      ✗ Listener not running (run: make arc-local-events)"; \
+	    echo "      ✗ Listener not running (run: make arc-events MODE=$(MODE))"; \
 	  fi; \
 	fi
 	@echo ""
 	@echo "[arc] 4. Runner scale sets"
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
+	@kubectl $(_KC) \
 	  get AutoscalingRunnerSet -A \
 	  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,MIN:.spec.minRunners,MAX:.spec.maxRunners' \
 	  2>/dev/null || echo "      (none found)"
 	@echo ""
 	@echo "[arc] ── Validation complete ─────────────────────────────────────────────"
-
-arc-status:
-	@echo "[arc] Helm releases:"
-	@helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -n $(ARC_NAMESPACE) 2>/dev/null || true
-	@helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -A --selector 'name!=arc' 2>/dev/null \
-	  | grep -v '^NAME' | grep -v '^arc ' || true
-	@echo ""
-	@echo "[arc] Controller pods:"
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get pods -n $(ARC_NAMESPACE) 2>/dev/null || echo "  (namespace not found)"
-
-arc-runners:
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" get pods -n $(RUNNERS_NAMESPACE) 2>/dev/null \
-	  || echo "[arc] No runner pods found (namespace may not exist yet)."
-
-# arc-logs: streams controller logs when the pod is Running.
-# If the pod is in ImagePullBackOff / ErrImagePull the container never started
-# and kubectl logs has nothing to show. The target detects this and redirects
-# to arc-events, which reads kubelet Warning events instead.
-arc-logs:
-	@_pod=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get pods -n $(ARC_NAMESPACE) \
-	  -l app.kubernetes.io/name=gha-rs-controller \
-	  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	[ -n "$$_pod" ] || { \
-	  echo "[arc] No controller pod found in $(ARC_NAMESPACE)."; \
-	  echo "  Run 'make arc-status' or 'make arc-events' for details."; \
-	  exit 1; }; \
-	_waiting=$$(kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get pod "$$_pod" -n $(ARC_NAMESPACE) \
-	  -o jsonpath='{.status.containerStatuses[0].state.waiting.reason}' 2>/dev/null); \
-	if [ "$$_waiting" = "ImagePullBackOff" ] || [ "$$_waiting" = "ErrImagePull" ]; then \
-	  echo "[arc] Pod $$_pod is in $$_waiting — container never started, no logs available."; \
-	  echo "  Use 'make arc-events' to see kubelet pull errors."; \
-	  echo "  Fix:  make arc-load-images  (builds controller from source, bypasses CDN)"; \
-	  exit 1; \
-	fi; \
-	kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  -n $(ARC_NAMESPACE) logs "$$_pod" -f
-
-# arc-events: kubelet events for the ARC controller namespace.
-arc-events:
-	@echo "[arc] Events in $(ARC_NAMESPACE) (newest last):"
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get events -n $(ARC_NAMESPACE) --sort-by='.lastTimestamp' 2>/dev/null \
-	  || echo "  (no events or namespace not found)"
-
-# arc-debug: full cluster snapshot — releases, pods, and events in one view.
-arc-debug:
-	@echo "════ Helm releases ════════════════════════════════════════"
-	@helm --kubeconfig "$(KUBECONFIG)" --kube-context "$(KUBE_CONTEXT)" list -A 2>/dev/null || true
-	@echo ""
-	@echo "════ Controller pods ($(ARC_NAMESPACE)) ═══════════════════"
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get pods -n $(ARC_NAMESPACE) -o wide 2>/dev/null || echo "  (namespace not found)"
-	@echo ""
-	@echo "════ Runner pods ($(RUNNERS_NAMESPACE)) ════════════════════"
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get pods -n $(RUNNERS_NAMESPACE) -o wide 2>/dev/null || echo "  (no runner pods yet)"
-	@echo ""
-	@echo "════ Events — $(ARC_NAMESPACE) (newest last, last 15) ══════"
-	@kubectl --kubeconfig "$(KUBECONFIG)" --context "$(KUBE_CONTEXT)" \
-	  get events -n $(ARC_NAMESPACE) --sort-by='.lastTimestamp' 2>/dev/null | tail -15 \
-	  || echo "  (no events)"
-
-else
-
-# Enterprise mode: cluster and image management are handled externally.
-arc-check-cluster:
-	@echo "[arc] MODE=$(MODE) — skipping kind cluster check (manage your cluster separately)."
-
-arc-load-images:
-	@echo "[arc] MODE=$(MODE) — skipping image pre-load (in-cluster containerd will pull)."
-
-arc-setup:
-	@echo "[arc] arc-setup is only available for MODE=local."
-	@echo "  For enterprise, run: make arc-apply MODE=enterprise"
-
-arc-status arc-runners arc-logs arc-events arc-debug:
-	@echo "[arc] Observability targets use the active kubectl context."
-	@kubectl get pods -n $(ARC_NAMESPACE) 2>/dev/null \
-	  || echo "[arc] Ensure your kubeconfig and context are configured correctly."
-
-endif
