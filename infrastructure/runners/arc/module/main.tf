@@ -21,23 +21,14 @@ resource "helm_release" "arc_runner_set" {
   depends_on       = [helm_release.arc_controller]
 
   values = [
-    yamlencode({
-      githubConfigUrl    = each.value.github_config_url != "" ? each.value.github_config_url : var.github_config_url
-      runnerScaleSetName = each.value.runner_scale_set_name
-      minRunners         = each.value.min_runners
-      maxRunners         = each.value.max_runners
-      containerMode = {
-        type = each.value.container_mode
-      }
-      template = {
-        spec = {
-          containers = [{
-            name    = "runner"
-            image   = each.value.runner_image
-            command = ["/home/runner/run.sh"]
-          }]
-        }
-      }
+    templatefile("${path.module}/values/runner-set.yaml.tpl", {
+      github_config_url     = each.value.github_config_url != "" ? each.value.github_config_url : var.github_config_url
+      runner_group          = each.value.runner_group
+      runner_scale_set_name = each.value.runner_scale_set_name
+      min_runners           = each.value.min_runners
+      max_runners           = each.value.max_runners
+      container_mode        = each.value.container_mode
+      runner_image          = each.value.runner_image
     })
   ]
 

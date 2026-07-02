@@ -35,6 +35,7 @@ variable "runner_pools" {
     namespace             = optional(string, "arc-runners")
     runner_scale_set_name = string
     github_config_url     = optional(string, "")
+    runner_group          = optional(string, "")
     runner_image          = optional(string, "ghcr.io/actions/runner:latest")
     container_mode        = optional(string, "dind")
     min_runners           = optional(number, 1)

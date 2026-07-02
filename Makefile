@@ -6,6 +6,9 @@ SHELL := /bin/bash
 
 RUNNER_IMAGE ?= panoptes/general-runner:1.0
 
+ARC_RUNNER_IMAGE  ?= panoptes/arc-runner:1.0
+ARC_RUNNER_DOCKERFILE ?= infrastructure/images/arc_runner.dockerfile
+
 # Self-hosted runner
 RUNNER_IMAGE_SH   ?= panoptes/self-hosted-runner:1.0
 RUNNER_DOCKERFILE ?= infrastructure/runners/self-host/runner.dockerfile
@@ -39,6 +42,7 @@ ARC_MAKEFILE ?= arc.mk
 	arc-local-setup arc-local-load-images arc-local-events arc-local-debug arc-local-validate \
 	arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
 	arc-status arc-runners arc-logs arc-events arc-debug arc-validate \
+	arc-runner-build arc-runner-rebuild \
 	clean clean-all setup
 
 help:
@@ -47,6 +51,8 @@ help:
 	@echo "Image targets"
 	@echo "  make build                Build all images via Compose"
 	@echo "  make rebuild              Rebuild all images without cache"
+	@echo "  make arc-runner-build     Build the ARC runner image (panoptes/arc-runner:1.0)"
+	@echo "  make arc-runner-rebuild   Rebuild the ARC runner image without cache"
 	@echo "  make image-shell          Open a shell in the runner image"
 	@echo "  make image-remove         Remove runner image from local Docker"
 	@echo ""
@@ -158,6 +164,11 @@ image-shell:
 image-remove:
 	$(DOCKER) rmi $(RUNNER_IMAGE)
 
+arc-runner-build:
+	$(DOCKER) build -t $(ARC_RUNNER_IMAGE) -f $(ARC_RUNNER_DOCKERFILE) .
+
+arc-runner-rebuild:
+	$(DOCKER) build --no-cache -t $(ARC_RUNNER_IMAGE) -f $(ARC_RUNNER_DOCKERFILE) .
 runner-build: build
 	$(DOCKER) build \
 	  --build-arg BASE_IMAGE=$(RUNNER_IMAGE) \

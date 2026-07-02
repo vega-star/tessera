@@ -36,7 +36,8 @@ log "Using App ID: $APP_ID  Installation: $INST_ID"
 
 # ── Generate JWT via Python (avoids shell base64/quoting issues) ──────────────
 PEM_FILE=$(mktemp --suffix=.pem)
-echo "$PEM" > "$PEM_FILE"
+chmod 600 "$PEM_FILE"  # lock down before writing — mktemp honours umask which may be world-readable
+printf '%s\n' "$PEM" > "$PEM_FILE"
 trap 'rm -f "$PEM_FILE"' EXIT
 
 JWT=$(python3 - "$APP_ID" "$PEM_FILE" <<'PYEOF'

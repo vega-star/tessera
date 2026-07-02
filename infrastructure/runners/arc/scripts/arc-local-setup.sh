@@ -134,15 +134,16 @@ fi
 
 # ── 3. Helm charts ────────────────────────────────────────────────────────────
 _step "Pulling ARC Helm charts"
-make -C "$MODULE_DIR" -f arc.mk arc-pull-charts MODE=local \
-  GITHUB_TOKEN="$GITHUB_TOKEN"
+# GITHUB_TOKEN is already exported above — Make inherits it from the environment.
+# Do NOT pass it as a CLI variable (make VAR=value): that exposes it in ps(1)
+# and /proc/PID/cmdline.
+make -C "$MODULE_DIR" -f arc.mk arc-pull-charts MODE=local
 
 # ── 4. Controller image ───────────────────────────────────────────────────────
 if [ "$SKIP_IMAGES" -eq 0 ] && [ "$DESTROY" -eq 0 ]; then
   _step "Pre-loading controller image into kind"
   make -C "$MODULE_DIR" -f arc.mk arc-load-images MODE=local \
-    CLUSTER_NAME="$CLUSTER_NAME" \
-    GITHUB_TOKEN="$GITHUB_TOKEN"
+    CLUSTER_NAME="$CLUSTER_NAME"
 fi
 
 # ── 5. Terraform init ─────────────────────────────────────────────────────────
@@ -159,8 +160,7 @@ elif [ "$PLAN_ONLY" -eq 1 ]; then
 else
   _step "Terraform apply"
   make -C "$MODULE_DIR" -f arc.mk arc-apply MODE=local \
-    CLUSTER_NAME="$CLUSTER_NAME" \
-    GITHUB_TOKEN="$GITHUB_TOKEN"
+    CLUSTER_NAME="$CLUSTER_NAME"
 
   echo
   _bold "══════════════════════════════════════════════"

@@ -7,7 +7,6 @@ jobs:
   build-matrix:
     name: Build ${{ matrix.language }} Project
     strategy:
-      max-parallel: 1
       matrix:
         include:
           - language: dotnet
@@ -22,7 +21,7 @@ jobs:
           - language: java
             language-version: "21"
             project-dir: projects/java-medium
-    uses: ./organizations/Local-Core/reusable-workflows/ci/action.yml
+    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml
     with:
       language: ${{ matrix.language }}
       language-version: ${{ matrix.language-version }}

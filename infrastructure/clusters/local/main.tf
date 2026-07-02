@@ -76,6 +76,17 @@ resource "null_resource" "kind_cluster" {
     EOT
     interpreter = ["/bin/bash", "-c"]
   }
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      set -euo pipefail
+      for node in $(kind get nodes --name "${var.cluster_name}" 2>/dev/null); do
+        docker update --restart=unless-stopped "$node"
+        echo "Set restart policy on $node"
+      done
+    EOT
+    interpreter = ["/bin/bash", "-c"]
+  }
 }
 
 resource "null_resource" "kind_load_image" {

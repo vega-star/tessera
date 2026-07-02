@@ -4,6 +4,8 @@
 
 --pull=false
 
+--concurrent-jobs 4
+
 --secret-file=.credentials/secrets.env
 
 --env-file=local.env

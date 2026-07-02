@@ -263,24 +263,31 @@ arc-check-cluster:
 # For ghcr.io images, authenticates using credentials from secrets.tfvars via
 # scripts/ghcr-login.sh before pulling.
 _arc-load-image:
-	@echo "[arc]   Pulling $(IMAGE)..."; \
-	_img="$(IMAGE)"; \
-	if echo "$$_img" | grep -q '^ghcr\.io/'; then \
-	  echo "[arc]   Image is on ghcr.io — authenticating via GitHub App..."; \
-	  bash "$(CURDIR)/scripts/ghcr-login.sh" "$(CURDIR)/$(SECRETS_TFVARS)" || \
-	    { echo "[arc]   WARNING: ghcr.io login failed — pull may fail without auth."; }; \
-	fi; \
-	if docker pull --platform linux/amd64 "$$_img"; then \
-	  echo "[arc]   Loading $$_img into kind..."; \
-	  docker save "$$_img" | \
-	    docker exec --privileged -i "$(CLUSTER_NAME)-control-plane" \
-	      ctr --namespace=k8s.io images import --snapshotter=overlayfs -; \
-	  echo "[arc]   ✓ $$_img loaded into kind."; \
-	elif GITHUB_TOKEN="$(GITHUB_TOKEN)" KIND_CLUSTER="$(CLUSTER_NAME)" \
-	    bash "$(CURDIR)/scripts/load-oci-image.sh" "$$_img" 2>/dev/null; then \
-	  echo "[arc]   ✓ $$_img loaded via OCI download."; \
+	@_img="$(IMAGE)"; \
+	if docker image inspect "$$_img" >/dev/null 2>&1; then \
+	  echo "[arc]   $$_img found locally — loading into kind via 'kind load docker-image'..."; \
+	  kind load docker-image "$$_img" --name "$(CLUSTER_NAME)" \
+	  && echo "[arc]   ✓ $$_img loaded into kind." \
+	  || echo "[arc]   WARNING: failed to inject $$_img into kind."; \
 	else \
-	  echo "[arc]   WARNING: could not pre-load $$_img — in-cluster pull will be attempted."; \
+	  echo "[arc]   Pulling $$_img..."; \
+	  if echo "$$_img" | grep -q '^ghcr\.io/'; then \
+	    echo "[arc]   Image is on ghcr.io — authenticating via GitHub App..."; \
+	    bash "$(CURDIR)/scripts/ghcr-login.sh" "$(CURDIR)/$(SECRETS_TFVARS)" || \
+	      { echo "[arc]   WARNING: ghcr.io login failed — pull may fail without auth."; }; \
+	  fi; \
+	  if docker pull --platform linux/amd64 "$$_img"; then \
+	    echo "[arc]   Loading $$_img into kind..."; \
+	    docker save "$$_img" | \
+	      docker exec --privileged -i "$(CLUSTER_NAME)-control-plane" \
+	        ctr --namespace=k8s.io images import --snapshotter=overlayfs -; \
+	    echo "[arc]   ✓ $$_img loaded into kind."; \
+	  elif GITHUB_TOKEN="$(GITHUB_TOKEN)" KIND_CLUSTER="$(CLUSTER_NAME)" \
+	      bash "$(CURDIR)/scripts/load-oci-image.sh" "$$_img" 2>/dev/null; then \
+	    echo "[arc]   ✓ $$_img loaded via OCI download."; \
+	  else \
+	    echo "[arc]   WARNING: could not pre-load $$_img — in-cluster pull will be attempted."; \
+	  fi; \
 	fi
 
 arc-load-images:

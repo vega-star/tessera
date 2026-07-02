@@ -31,7 +31,8 @@ RUN apt-get update \
         zip \
         xz-utils \
         jq \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip3 install --no-cache-dir yamllint
 
 # Install yq for YAML processing in CI workflows.
 RUN wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq &&\
