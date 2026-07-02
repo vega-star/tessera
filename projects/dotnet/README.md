@@ -6,21 +6,13 @@ Simple .NET sample project for the Panoptes monorepo.
 
 - `src/Panoptes/`
 - `tests/Panoptes.Tests/`
-- `workflows/build.yml`
-
-The reusable workflow defaults to:
-
-- `PROJECT_PATH=src/Panoptes/Panoptes.csproj`
-- `TEST_PROJECT_PATH=tests/Panoptes.Tests/Panoptes.Tests.csproj`
-
-If you move code to a different folder, change `dotnet_project_path` and `dotnet_test_project_path` inputs in `workflows/build.yml`.
+- `repo.env` — local variables: `LANGUAGE=dotnet`, `LANGUAGE_VERSION=8.0`, `PROJECT_DIR=projects/dotnet`
 
 ## Run locally with Act
 
-Run the push workflow event:
+Run the on-demand deploy workflow:
 
-act push -W projects/dotnet/workflows/build.yml
-
-Run the pull request workflow event:
-
-act pull_request -W projects/dotnet/workflows/build.yml
+```sh
+act push -W projects/dotnet/.github/workflows/local-deploy-dev.yml \
+         --var-file projects/dotnet/repo.env
+```

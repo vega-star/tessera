@@ -1,0 +1,31 @@
+# Panoptes host dependency manifest
+# Format: name|min_version|required|description
+#
+# "required" is "y" for tools the host must have before any make target can run,
+# and "n" for tools that are optional (needed only for specific targets).
+#
+# This file is read by automation/scripts/setup.sh when validating the environment.
+# Run `make setup` to install all missing required tools automatically.
+
+# ── Core utilities ────────────────────────────────────────────────────────────
+curl|7.68.0|y|HTTP client — binary/chart downloads and health-check probes
+git|2.30.0|y|Version control — self-update action and source checkout
+jq|1.6.0|y|JSON processor — CI output parsing and Terraform JSON output
+make|4.2.0|y|Build orchestration — root Makefile and all sub-Makefiles
+
+# ── Container runtime ─────────────────────────────────────────────────────────
+docker|20.10.0|y|Container runtime — Compose services, Act runner, ARC image loading
+compose|2.0.0|y|Docker Compose v2 plugin — sonarqube, zap, and runner services
+
+# ── Kubernetes / infrastructure ───────────────────────────────────────────────
+kind|0.24.0|y|Kubernetes-in-Docker — local cluster for ARC runner deployment
+kubectl|1.28.0|y|Kubernetes CLI — cluster management, pod inspection, event queries
+terraform|1.7.0|y|Infrastructure provisioning — local cluster and ARC runner sets
+helm|3.12.0|y|Kubernetes package manager — deploys ARC controller and runner sets
+
+# ── Local CI ──────────────────────────────────────────────────────────────────
+act|0.2.88|y|Local GitHub Actions runner (nektos/act) — executes all CI workflows
+
+# ── Optional ──────────────────────────────────────────────────────────────────
+# Required only when building the ARC controller image from source.
+go|1.21.0|n|Go toolchain — compile ARC controller image when CDN is unavailable

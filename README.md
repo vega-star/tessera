@@ -4,40 +4,55 @@ Panoptes is a project intended to develop, test, and validate GitHub Actions **f
 
 The goal of this framework is to enable rapid development and testing of GitHub Actions in a local environment before applying them to a live enterprise environment, which reduces the risk of introducing errors or disruptions on a secure production system when the environment is provided.
 
-The repository is structured as a monorepo with multiple sample projects in different languages, all sharing a common CI pipeline defined via reusable GitHub Actions and workflows.
+The repository is structured as a monorepo with multiple sample projects in different languages, all sharing a common CI/CD pipeline defined via reusable GitHub Actions and workflows.
 
 The infrastructure for testing the actions runs locally using Terraform and minikube.
 
 ## Repository layout
 
-- `organizations/`: represents the GitHub organizations which contain the reusable actions and workflows. This is a logical structure to mirror how the code would be organized if it were actually published as GitHub Actions.
-  - `Local-Actions/`: contains reusable composite actions for build and security steps, organized by concern (e.g. `build-dotnet/`, `snyk-sast/`, `sonarqube-ql/`).
-  - `Local-Automation/`: contains workflows that automate platform operations, such as `manage-repos/` which provisions GitHub repositories via Terraform.
-  - `Local-Core/`: contains reusable workflows that orchestrate the composite actions, as well as the caller files that trigger on project changes.
-    - `reusable-workflows/`: shared `workflow_call` workflows (`ci/`, `cd/`, `modular-build-reusable/`).
-    - `reusable-callers/`: source-of-truth caller files (`test-dotnet/`, `test-java/`, `test-python/`).
-- `projects/`: contains sample projects in different languages, each with its own source code, tests, and a `.github/workflows/caller.yml` symlink pointing to the corresponding caller in `organizations/Local-Core/reusable-callers/`.
+- `organizations/`: represents the GitHub organizations which contain the reusable actions and workflows. This mirrors how the code would be organized in a live enterprise environment.
+  - `Local-Actions/`: atomic composite actions organized by concern (e.g. `build-dotnet/`, `snyk-sast/`, `sonarqube-ql/`, `self-update-local/`). See `speckit.actions.md`.
+  - `Local-Automation/`: platform-level automation workflows, such as `manage-repos/` which provisions GitHub repositories via Terraform.
+  - `Local-Core/`: orchestration layer.
+    - `reusable-workflows/`: shared `workflow_call` workflows (`local-ci.yml`, `local-cd.yml`). See `speckit.reusable.md`.
+    - `reusable-callers/`: canonical caller templates (`local-deploy-dev.yml`, `local-deploy-release.yml`, `local-self-update.yml`). See `speckit.callers.md`.
+- `projects/`: sample projects in each language. Each project contains:
+  - `repo.env` — repository-level variables (`LANGUAGE`, `LANGUAGE_VERSION`, `PROJECT_DIR`) that simulate GitHub `vars.*` when running locally with Act.
+  - `.github/workflows/` — copies of the caller templates from `reusable-callers/`, kept in sync by `self-update-local`.
+- `infrastructure/`: Terraform modules for the local minikube cluster and supporting services.
+- `automation/`: speckits (task guides for agents and developers) and shared configuration.
+
+## Pipeline architecture
+
+The CI/CD pipeline is split into three layers:
+
+```
+projects/<project>/.github/workflows/local-deploy-*.yml   ← Callers (entry points)
+  └─▶  organizations/Local-Core/reusable-workflows/local-ci.yml / local-cd.yml
+         └─▶  organizations/Local-Actions/build-<lang>/, snyk-sast/, deploy-via-helm/, …
+```
+
+Callers are generic templates parameterised by `repo.env`. They call reusable workflows, which delegate all work to composite actions.
 
 ## Shared actions
 
-- `organizations/Local-Actions/build-dotnet`
-- `organizations/Local-Actions/build-python`
-- `organizations/Local-Actions/build-java`
-- `organizations/Local-Actions/build-node`
+- `organizations/Local-Actions/build-dotnet` / `build-python` / `build-java` / `build-node`
 - `organizations/Local-Actions/deploy-via-helm`
-- `organizations/Local-Actions/snyk-sast`, `snyk-init`, `owasp-pen-test`, `sonarqube-ql` (and more)
+- `organizations/Local-Actions/snyk-sast`, `snyk-init`, `owasp-pen-test`, `sonarqube-ql`, …
+- `organizations/Local-Actions/self-update-local` — syncs canonical callers into project dirs
+- `organizations/Local-Actions/modular-build` — language-agnostic build router
 
 ## Workflows
 
-- `organizations/Local-Core/reusable-workflows/ci/action.yml`: reusable language-aware CI workflow (`workflow_call`)
-- `organizations/Local-Core/reusable-workflows/cd/action.yml`: reusable CD workflow
-- `.github/workflows/matrix-build/action.yml`: root matrix orchestrator calling the CI reusable workflow for all projects
-- `organizations/Local-Core/reusable-callers/test-<project>/action.yml`: per-project entry points (source of truth)
-- `projects/*/.github/workflows/caller.yml`: symlinks to the corresponding reusable-callers entry
+- `organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml`: reusable language-aware CI workflow
+- `organizations/Local-Core/reusable-workflows/.github/workflows/local-cd.yml`: reusable CD workflow (Helm deploy + OWASP ZAP)
+- `.github/workflows/matrix-build/action.yml`: root matrix orchestrator running CI for all projects
+- `organizations/Local-Core/reusable-callers/.github/workflows/local-*.yml`: canonical caller templates (source of truth)
+- `projects/*/.github/workflows/local-*.yml`: per-project copies of the callers (managed by `self-update-local`)
 
 ## Run with Act
 
-The makefile provides convenient targets for running the CI matrix, building the runner image, and managing artifacts.
+The Makefile provides convenient targets for running the CI matrix, building the runner image, and managing artifacts.
 
 Show available helpers:
 

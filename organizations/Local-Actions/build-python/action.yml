@@ -6,7 +6,7 @@ inputs:
   language-version:
     description: Python version or channel to install (e.g., '3.10', '3.11', 'latest')
     required: true
-  project-folder:
+  project-dir:
     description: Path to the project root directory (relative to workspace)
     required: false
     default: .
@@ -14,7 +14,7 @@ inputs:
 outputs:
   artifact-name:
     description: Name of the uploaded artifact
-    value: python-build
+    value: build-artifact
 
 runs:
   using: composite
@@ -26,11 +26,12 @@ runs:
     
     - name: Upgrade pip
       shell: bash
+      working-directory: ${{ inputs.project-dir }}
       run: python -m pip install --upgrade pip
 
     - name: Build Python
       shell: bash
-      working-directory: ${{ inputs.project-folder }}
+      working-directory: ${{ inputs.project-dir }}
       run: |
         python -m pip install -e .
         python -m pip install pytest
@@ -39,6 +40,6 @@ runs:
     - name: Upload Python artifact
       uses: actions/upload-artifact@v4
       with:
-        name: python-build
-        path: ${{ inputs.project-folder }}/src
+        name: build-artifact
+        path: ${{ inputs.project-dir }}/src
 

@@ -6,7 +6,7 @@ inputs:
   language-version:
     description: .NET SDK version or channel to install (e.g., '8.0', '9.0', 'latest')
     required: true
-  project-folder:
+  project-dir:
     description: Path to the project root directory (relative to workspace)
     required: false
     default: .
@@ -17,7 +17,7 @@ outputs:
     value: ${{ steps.resolve-solution.outputs.solution_file }}
   artifact-name:
     description: Name of the uploaded artifact
-    value: dotnet-build
+    value: build-artifact
 
 runs:
   using: composite
@@ -30,17 +30,17 @@ runs:
     - name: Resolve .NET solution
       id: resolve-solution
       shell: bash
-      working-directory: ${{ inputs.project-folder }}
+      working-directory: ${{ inputs.project-dir }}
       run: |
         mapfile -t solution_files < <(find . -type f -name '*.sln' | sort)
 
         if [ "${#solution_files[@]}" -eq 0 ]; then
-          echo "::error::No .sln file found under ${{ inputs.project-folder }}"
+          echo "::error::No .sln file found"
           exit 1
         fi
 
         if [ "${#solution_files[@]}" -gt 1 ]; then
-          echo "::error::Multiple .sln files found under ${{ inputs.project-folder }}. Limit the directory to a single solution."
+          echo "::error::Multiple .sln files found. Limit the directory to a single solution."
           printf '%s\n' "${solution_files[@]}"
           exit 1
         fi
@@ -50,7 +50,7 @@ runs:
 
     - name: Build .NET
       shell: bash
-      working-directory: ${{ inputs.project-folder }}
+      working-directory: ${{ inputs.project-dir }}
       run: |
         solution_file="${{ steps.resolve-solution.outputs.solution_file }}"
         dotnet restore "$solution_file"
@@ -58,7 +58,7 @@ runs:
 
     - name: .NET Test
       shell: bash
-      working-directory: ${{ inputs.project-folder }}
+      working-directory: ${{ inputs.project-dir }}
       run: |
         solution_file="${{ steps.resolve-solution.outputs.solution_file }}"
         dotnet test "$solution_file" --configuration Release --no-build
@@ -66,5 +66,5 @@ runs:
     - name: Upload .NET artifact
       uses: actions/upload-artifact@v4
       with:
-        name: dotnet-build
-        path: ${{ inputs.project-folder }}/**/bin/Release/**
+        name: build-artifact
+        path: ${{ inputs.project-dir }}/**/bin/Release/**

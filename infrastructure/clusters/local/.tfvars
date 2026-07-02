@@ -1,0 +1,14 @@
+project_key      = "test-app"
+namespace        = "panoptes"
+release_name     = "test-app-release"
+image_repository = "panoptes/test-app"
+image_tag        = "latest"
+cluster_name     = "panoptes-local"
+host_port        = 20080
+node_port        = 30080
+chart_path       = "../../chart"
+kubeconfig_path  = ".kube/config"
+kind_node_image = "panoptes/kind-node:1.30"
+cluster_image_build_enabled = true
+cluster_image_dockerfile = "../../images/local_cluster.dockerfile"
+cluster_image_context    = "../../images"

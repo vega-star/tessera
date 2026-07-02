@@ -1,0 +1,214 @@
+name: Self Update
+description: >
+  Syncs the required caller workflows from `reusable-callers` into the
+  calling repository based on the project language, and opens a pull request
+  when any caller is outdated or missing.
+
+inputs:
+  language:
+    description: 'Programming language of the project (dotnet, java, node, python)'
+    required: true
+  token:
+    description: >
+      GitHub token with contents:write and pull-requests:write permissions on
+      the calling repository. Defaults to the built-in GITHUB_TOKEN.
+    required: false
+    default: ${{ github.token }}
+  callers-token:
+    description: >
+      GitHub token scoped to [ENT]-Core to read `reusable-callers`.
+      Required when `reusable-callers` is in a different org than the calling repository.
+    required: true
+  callers-ref:
+    description: 'Branch or tag of `reusable-callers` to use as the source'
+    required: false
+    default: 'main'
+
+runs:
+  using: composite
+  steps:
+    # Checkout the calling repository so we can read and update its workflows.
+    - name: Checkout calling repository
+      uses: actions/checkout@v4
+      with:
+        token: ${{ inputs.token }}
+        fetch-depth: 0
+
+    # Read definition.yaml and resolve which callers are required. Merges 'all'
+    # (universal) + language-specific (or default if language not explicitly defined).
+    - name: Resolve required callers for language
+      id: resolve
+      shell: bash
+      env:
+        LANGUAGE: ${{ inputs.language }}
+        DEFINITION: ${{ github.action_path }}/definition.yaml
+      run: |
+        LANG_KEY=$(echo "$LANGUAGE" | tr '[:upper:]' '[:lower:]')
+
+        # Check if language is known
+        if ! yq -e ".languages[\"$LANG_KEY\"]" "$DEFINITION" > /dev/null 2>&1; then
+          SUPPORTED=$(yq '.languages | keys | .[]' "$DEFINITION" | tr '\n' ' ')
+          echo "::error::Language '$LANG_KEY' is not defined in definition.yaml. Supported: $SUPPORTED"
+          exit 1
+        fi
+
+        # Get universal callers (always included)
+        ALL_CALLERS=$(yq '.all[]?' "$DEFINITION")
+
+        # Get language-specific callers, or fall back to default
+        if yq -e ".languages[\"$LANG_KEY\"] | length > 0" "$DEFINITION" > /dev/null 2>&1; then
+          LANG_CALLERS=$(yq ".languages[\"$LANG_KEY\"][]?" "$DEFINITION")
+        else
+          LANG_CALLERS=$(yq '.default[]?' "$DEFINITION")
+        fi
+
+        # Merge all + language-specific, preserving order and avoiding duplicates
+        CALLERS=$(printf '%s\n' "$ALL_CALLERS" "$LANG_CALLERS" | sort -u)
+
+        echo "Required callers for '$LANG_KEY':"
+        echo "$CALLERS"
+
+        {
+          echo "lang-key=$LANG_KEY"
+          echo "callers<<EOF"
+          echo "$CALLERS"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+
+    # Fetch each required caller from reusable-callers, compare checksums with
+    # what is currently in the calling repo, and stage any changed files.
+    - name: Compare callers and stage updates
+      id: compare
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.callers-token }}
+        CALLERS: ${{ steps.resolve.outputs.callers }}
+        CALLERS_REF: ${{ inputs.callers-ref }}
+      run: |
+        set -e  # Exit on any error
+        set -o pipefail  # Propagate errors through pipes
+
+        SOURCE_REPO="[ENT]-Core/reusable-callers"
+        UPDATES_NEEDED=false
+        SUMMARY=""
+
+        mkdir -p .github/workflows /tmp/canonical-callers
+
+        while IFS= read -r caller; do
+          [[ -z "$caller" ]] && continue
+
+          echo "--- Checking: $caller"
+
+          # Fetch the canonical version from reusable-callers via the GitHub API.
+          # The response content is base64-encoded; decode it to a temp file.
+          if ! gh api \
+              "repos/$SOURCE_REPO/contents/.github/workflows/$caller?ref=$CALLERS_REF" \
+              --jq '.content' \
+              | base64 -d > "/tmp/canonical-callers/$caller"; then
+            echo "::warning::Could not fetch '$caller' from $SOURCE_REPO@$CALLERS_REF — skipping."
+            continue
+          fi
+
+          LOCAL=".github/workflows/$caller"
+
+          if [[ ! -f "$LOCAL" ]]; then
+            echo "  → MISSING — will add"
+            cp "/tmp/canonical-callers/$caller" "$LOCAL"
+            UPDATES_NEEDED=true
+            SUMMARY+="- \`$caller\`: **added** (was missing)"$'\n'
+          else
+            CANONICAL_HASH=$(sha256sum "/tmp/canonical-callers/$caller" | awk '{print $1}')
+            LOCAL_HASH=$(sha256sum "$LOCAL" | awk '{print $1}')
+
+            if [[ "$CANONICAL_HASH" != "$LOCAL_HASH" ]]; then
+              echo "  → OUTDATED (local=$LOCAL_HASH, canonical=$CANONICAL_HASH) — will update"
+              cp "/tmp/canonical-callers/$caller" "$LOCAL"
+              UPDATES_NEEDED=true
+              SUMMARY+="- \`$caller\`: **updated**"$'\n'
+            else
+              echo "  → UP-TO-DATE"
+            fi
+          fi
+        done <<< "$CALLERS"
+
+        echo "updates-needed=$UPDATES_NEEDED" >> "$GITHUB_OUTPUT"
+        
+        # Properly write multiline output to GITHUB_OUTPUT
+        {
+          echo "summary<<EOF"
+          printf '%s' "$SUMMARY"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+
+        if [[ "$UPDATES_NEEDED" == "false" ]]; then
+          echo "::notice::All caller workflows are already up to date."
+        fi
+
+    # Commit and push the updated callers directly to the current branch.
+    - name: Commit and push updates
+      if: steps.compare.outputs.updates-needed == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        LANG_KEY: ${{ steps.resolve.outputs.lang-key }}
+        CALLERS_REF: ${{ inputs.callers-ref }}
+      run: |
+        set -e  # Exit on any error
+        set -o pipefail
+
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+
+        git add .github/workflows/
+        git commit -m "chore(workflows): sync caller workflows from reusable-callers@${CALLERS_REF} [${LANG_KEY}] [skip ci]"
+        git pull --rebase
+        git push
+
+        echo "::notice::Caller workflows updated and pushed."
+
+    # Generate a job summary with the changes made
+    - name: Generate summary
+      if: always()
+      shell: bash
+      env:
+        UPDATES_NEEDED: ${{ steps.compare.outputs.updates-needed }}
+        SUMMARY: ${{ steps.compare.outputs.summary }}
+        LANG_KEY: ${{ steps.resolve.outputs.lang-key }}
+        CALLERS_REF: ${{ inputs.callers-ref }}
+      run: |
+        {
+          echo "## 🔄 Self Update Summary"
+          echo ""
+          echo "**Language:** \`${LANG_KEY}\`"
+          echo "**Source:** \`[ENT]-Core/reusable-callers@${CALLERS_REF}\`"
+          echo ""
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        if [[ "$UPDATES_NEEDED" == "true" ]]; then
+          {
+            echo "### ✅ Changes Applied"
+            echo ""
+            echo "| File | Status |"
+            echo "|------|--------|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          
+          # Parse and format each line from SUMMARY
+          echo "$SUMMARY" | while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+            # Extract content between backticks and asterisks
+            file=$(echo "$line" | sed -n 's/.*`\([^`]*\)`.*/\1/p')
+            status=$(echo "$line" | sed -n 's/.*\*\*\([^*]*\)\*\*.*/\1/p')
+            if [[ -n "$file" && -n "$status" ]]; then
+              echo "| \`$file\` | $status |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "✨ All caller workflows have been synchronized." >> "$GITHUB_STEP_SUMMARY"
+        else
+          {
+            echo "### ℹ️ No Changes Required"
+            echo ""
+            echo "All caller workflows are already up to date."
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi

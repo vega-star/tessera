@@ -1,0 +1,29 @@
+name: "[Local] Matrix Build (All Projects)"
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-matrix:
+    name: Build ${{ matrix.language }} Project
+    strategy:
+      matrix:
+        include:
+          - language: dotnet
+            language-version: "8.0.x"
+            project-dir: projects/dotnet
+          - language: python
+            language-version: "3.12"
+            project-dir: projects/python
+          - language: java
+            language-version: "21"
+            project-dir: projects/java
+          - language: java
+            language-version: "21"
+            project-dir: projects/java-medium
+    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml
+    with:
+      language: ${{ matrix.language }}
+      language-version: ${{ matrix.language-version }}
+      project-dir: ${{ matrix.project-dir }}
+    secrets: inherit

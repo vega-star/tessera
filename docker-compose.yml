@@ -28,6 +28,21 @@ services:
     networks:
       - local
 
+  # ─── ARC runner ─────────────────────────────────────────────────────────────
+  # ARC scale-set runner image — extends the official actions-runner base with
+  # the full CI/CD toolchain (.NET 8, JDK 21, Python 3, Node 20, etc.).
+  # Used by the local kind ARC deployment (infrastructure/runners/arc).
+  # Not started by default; build with: make arc-runner-build
+  arc-runner:
+    build:
+      context: .
+      dockerfile: infrastructure/images/arc_runner.dockerfile
+    image: panoptes/arc-runner:1.0
+    profiles:
+      - build
+    networks:
+      - local
+
   # ─── SonarQube ──────────────────────────────────────────────────────────────
   # Persistent SonarQube instance used for local security scanning.
   # Default credentials: admin / admin  →  change on first login.
@@ -116,7 +131,7 @@ networks:
   local:
     name: local
     driver: bridge
-    external: false
+    external: true
 
   # kind's default bridge network — ArgoCD joins it to reach the control-plane
   # container directly via its DNS name (panoptes-local-control-plane:6443).
