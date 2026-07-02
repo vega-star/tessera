@@ -2,6 +2,7 @@
 *credentials/
 credentials/
 **/secrets*
+**/.kube
 
 # General
 .outputs/
