@@ -19,7 +19,7 @@ GITHUB_URL        ?= https://github.com/vega-star/panoptes
 RUNNER_NAME       ?= panoptes-local
 RUNNER_LABELS     ?= self-hosted,linux,panoptes
 
-MATRIX_WORKFLOW ?= .github/workflows/matrix-build/action.yml
+MATRIX_WORKFLOW ?= .act/local-matrix-build.yml
 DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/local-deploy-dev.yml
 PYTHON_WORKFLOW ?= projects/python/.github/workflows/local-deploy-dev.yml
 JAVA_WORKFLOW   ?= projects/java/.github/workflows/local-deploy-dev.yml
