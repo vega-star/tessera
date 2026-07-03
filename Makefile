@@ -37,10 +37,8 @@ ARC_MAKEFILE ?= arc.mk
 	dotnet dotnet-dry python python-dry java java-dry java-medium \
 	self-update self-update-dotnet self-update-java self-update-java-medium self-update-python \
 	init workspace plan apply destroy output status pods services cluster-delete \
-	arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output \
-	arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster \
-	arc-local-setup arc-local-load-images arc-local-events arc-local-debug arc-local-validate \
 	arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
+	arc-setup arc-check-cluster arc-load-images \
 	arc-status arc-runners arc-logs arc-events arc-debug arc-validate \
 	arc-runner-build arc-runner-rebuild \
 	clean clean-all setup
@@ -103,36 +101,27 @@ help:
 	@echo "  make services         Show local panoptes services"
 	@echo "  make cluster-delete   Delete local kind cluster"
 	@echo ""
-	@echo "ARC targets (Actions Runner Controller — MODE=local|enterprise)"
-	@echo "  Quick start (local):  cp infrastructure/runners/arc/secrets.tfvars.example \\"
-	@echo "                          infrastructure/runners/arc/secrets.tfvars"
-	@echo "                        make arc-local-setup"
-	@echo "  Quick start (ent):    cp enterprise.tfvars.example enterprise.tfvars && make arc-apply MODE=enterprise"
-	@echo "  make arc-local-setup            Full bootstrap: charts + images + apply (local)"
-	@echo "  make arc-local-pull-charts      Download ARC chart tarballs"
-	@echo "  make arc-local-load-images      Pre-load controller image into kind"
-	@echo "  make arc-local-check-cluster    Verify kind cluster is reachable"
-	@echo "  make arc-local-init             terraform init (local)"
-	@echo "  make arc-local-plan             terraform plan (local)"
-	@echo "  make arc-local-apply            Deploy ARC onto the local kind cluster"
-	@echo "  make arc-local-destroy          Remove ARC from the local cluster"
-	@echo "  make arc-local-output           Show Terraform outputs"
-	@echo "  Observability (local)"
-	@echo "  make arc-local-debug           Full snapshot: releases + pods + events"
-	@echo "  make arc-local-events          Kubelet events (use when pod is not running)"
-	@echo "  make arc-local-status          Helm release status + pod summary"
-	@echo "  make arc-local-runners         Show runner pods"
-	@echo "  make arc-local-logs            Tail controller logs (running pod only)"  @echo "  make arc-local-validate        Validate GitHub App auth, scale set, and listener health"
-	@echo "  Enterprise targets (MODE=enterprise is the default for bare arc-* targets):"
-	@echo "  make arc-apply                  Deploy ARC onto the target Kubernetes cluster"
-	@echo "  make arc-destroy                Remove ARC from the target cluster"
-	@echo "  make arc-status                 Helm releases + controller pods"
-	@echo "  make arc-runners                Show runner pods"
-	@echo "  make arc-logs                   Tail controller logs"
-	@echo "  make arc-events                 Events in ARC namespace"
-	@echo "  make arc-debug                  Full snapshot: releases + pods + events"
-	@echo "  make arc-validate               Credentials, controller logs, scale set status"
-	@echo "  make arc-output                 Show Terraform outputs"
+	@echo "ARC targets (Actions Runner Controller)"
+	@echo "  Quick start:  make arc-setup"
+	@echo "  make arc-setup            Full bootstrap: pull charts + load images + apply"
+	@echo "  make arc-pull-charts      Download ARC chart tarballs"
+	@echo "  make arc-load-images      Pre-load controller + runner images into kind"
+	@echo "  make arc-check-cluster    Verify kind cluster is reachable"
+	@echo "  make arc-init             terraform init"
+	@echo "  make arc-plan             terraform plan"
+	@echo "  make arc-apply            Deploy ARC onto the local kind cluster"
+	@echo "  make arc-destroy          Remove ARC from the local cluster"
+	@echo "  make arc-output           Show Terraform outputs (incl. runs-on label)"
+	@echo "  Observability"
+	@echo "  make arc-debug            Full snapshot: releases + pods + events"
+	@echo "  make arc-events           Kubelet events (use when pod is not running)"
+	@echo "  make arc-status           Helm release status + pod summary"
+	@echo "  make arc-runners          Show runner pods"
+	@echo "  make arc-logs             Tail controller logs (running pod only)"
+	@echo "  make arc-validate         Validate GitHub App auth, scale set, and listener health"
+	@echo "  Runner image"
+	@echo "  make arc-runner-build     Build the ARC runner image (panoptes/arc-runner:1.0)"
+	@echo "  make arc-runner-rebuild   Rebuild the ARC runner image without cache"
 	@echo ""
 	@echo "Utility"
 	@echo "  make setup              Install all host prerequisites and start services"
@@ -144,12 +133,10 @@ help:
 init workspace plan apply destroy output status pods services cluster-delete:
 	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
 
-arc-local-init arc-local-plan arc-local-apply arc-local-destroy arc-local-output arc-local-status arc-local-runners arc-local-logs arc-local-pull-charts arc-local-check-cluster arc-local-setup arc-local-load-images arc-local-events arc-local-debug arc-local-validate:
-	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $(patsubst arc-local-%,arc-%,$@) MODE=local
-
 arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
+arc-setup arc-check-cluster arc-load-images \
 arc-status arc-runners arc-logs arc-events arc-debug arc-validate:
-	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $@ MODE=enterprise
+	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $@ MODE=local
 
 # - Root-level commands
 build:
@@ -169,6 +156,7 @@ arc-runner-build:
 
 arc-runner-rebuild:
 	$(DOCKER) build --no-cache -t $(ARC_RUNNER_IMAGE) -f $(ARC_RUNNER_DOCKERFILE) .
+
 runner-build: build
 	$(DOCKER) build \
 	  --build-arg BASE_IMAGE=$(RUNNER_IMAGE) \

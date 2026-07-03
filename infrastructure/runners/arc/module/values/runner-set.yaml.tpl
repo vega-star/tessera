@@ -12,9 +12,6 @@ containerMode:
 
 template:
   spec:
-    initContainers:
-      - name: init-dind-rootless
-        imagePullPolicy: IfNotPresent
     containers:
       - name: runner
         image: "${runner_image}"
