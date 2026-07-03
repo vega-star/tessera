@@ -61,11 +61,13 @@ README.md
 ```
 infrastructure/           # local-only Terraform — no org references
 infrastructure/images/    # Dockerfiles — no org references
-infrastructure/runners/   # runner infrastructure — local/enterprise split
+infrastructure/arc/       # runner infrastructure — local/enterprise split
+infrastructure/self-host/ # static runner infrastructure
 automation/scripts/       # operational scripts (setup.sh, clean.sh)
 automation/env/           # tool dependency manifest
 Makefile                  # local tooling only
-.actrc                    # local Act config
+.act/                     # local Act config
+.act/.actrc               # runner image mapping
 docker-compose.yml        # local services only
 local.env                 # local env vars
 projects/                 # sample project source (becoming submodules)

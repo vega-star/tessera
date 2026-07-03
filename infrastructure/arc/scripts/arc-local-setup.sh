@@ -16,7 +16,7 @@
 #   GITHUB_TOKEN     GitHub PAT for runner registration
 #   GITHUB_CONFIG_URL  GitHub repo/org URL (e.g. https://github.com/vega-star/panoptes)
 #
-# Must be run from the module directory (infrastructure/runners/arc/local/).
+# Must be run from the module directory (infrastructure/arc/local/).
 
 set -euo pipefail
 

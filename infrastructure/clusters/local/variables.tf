@@ -75,3 +75,9 @@ variable "cluster_image_context" {
   type        = string
   default     = "../images/cluster"
 }
+
+variable "general_runner_image" {
+  description = "General runner image used as fallback base during local provisioning."
+  type        = string
+  default     = "panoptes/general-runner:1.0"
+}

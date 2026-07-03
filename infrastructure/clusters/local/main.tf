@@ -1,7 +1,7 @@
 locals {
   kube_context    = "kind-${var.cluster_name}"
   kubeconfig_path = abspath(pathexpand(var.kubeconfig_path))
-  kind_config_path = "/tmp/panoptes-kind-${var.cluster_name}.yaml"
+  kind_config_path = "/tmp/kind-${var.cluster_name}.yaml"
   cluster_image_dockerfile = abspath(var.cluster_image_dockerfile)
   cluster_image_context    = abspath(var.cluster_image_context)
   image_ref       = "${var.image_repository}:${var.image_tag}"
@@ -161,8 +161,8 @@ resource "null_resource" "kind_load_image" {
             '  res.end(body);' \
             '}).listen(80, "0.0.0.0");' \
             > "$TMP_DIR/server.js"
-        elif docker image inspect 'panoptes/general-runner:1.0' >/dev/null 2>&1; then
-          BASE_IMAGE='panoptes/general-runner:1.0'
+        elif docker image inspect '${var.general_runner_image}' >/dev/null 2>&1; then
+          BASE_IMAGE='${var.general_runner_image}'
           printf '%s\n' \
             "FROM $${BASE_IMAGE}" \
             'WORKDIR /app' \

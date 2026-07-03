@@ -32,11 +32,11 @@ make apply   # from the repo root — creates the kind cluster
 
 ```sh
 # Copy the secrets template
-cp infrastructure/runners/arc/local/secrets.tfvars.example \
-   infrastructure/runners/arc/local/secrets.tfvars
+cp infrastructure/arc/local/secrets.tfvars.example \
+   infrastructure/arc/local/secrets.tfvars
 
 # Edit and fill in your GitHub PAT
-$EDITOR infrastructure/runners/arc/local/secrets.tfvars
+$EDITOR infrastructure/arc/local/secrets.tfvars
 # Set: github_token = "ghp_..."
 # Required PAT scopes:
 #   repo-level runners → repo

@@ -5,16 +5,16 @@
 #
 #   compose    docker compose down --remove-orphans
 #              Stops sonarqube, argocd, zap and removes their containers.
-#   runner     panoptes-runner self-hosted container stop + remove.
+#   runner     ${PROJECT_NAME}-runner self-hosted container stop + remove.
 #   arc        ARC Helm releases (arc-systems / arc-runners) via terraform destroy.
 #              Skipped automatically if the kind cluster is not reachable.
 #   volumes    Compose named volumes: sonarqube_data, sonarqube_extensions,
 #              sonarqube_logs, zap_reports.
 #   artifacts  .outputs/ directory (Act build + upload artifacts).
-#   charts     Pre-pulled ARC chart tarballs (infrastructure/runners/arc/*/charts/).
+#   charts     Pre-pulled ARC chart tarballs (infrastructure/arc/*/charts/).
 #   cache      Docker builder cache + Go module/build cache.
 #   cluster    Local cluster infrastructure via terraform destroy
-#              (test-app, ArgoCD, kind cluster panoptes-local).
+#              (test-app, ArgoCD, kind cluster ${PROJECT_NAME}-local).
 #              Skipped automatically if no Terraform state is found.
 #
 # Usage:
@@ -32,7 +32,13 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-# ── Flags ─────────────────────────────────────────────────────────────────────
+# ── Project configuration ────────────────────────────────────────────────────
+if [ -f "$REPO_ROOT/project.env" ]; then
+  set -a; source "$REPO_ROOT/project.env"; set +a
+fi
+PROJECT_NAME="${PROJECT_NAME:-panoptes}"
+
+# ── Flags ─────────────────────────────────────────────────────────
 FORCE=0
 DO_VOLUMES=1
 DO_ARC=1
@@ -67,11 +73,11 @@ echo
 _bold "Panoptes clean — resources that will be removed:"
 echo "  • Docker Compose services (sonarqube, argocd, zap) — containers removed"
 [ "$DO_VOLUMES" -eq 1 ]  && echo "  • Docker named volumes (sonarqube_data, sonarqube_extensions, sonarqube_logs, zap_reports)"
-echo "  • panoptes-runner self-hosted container"
+echo "  • ${PROJECT_NAME}-runner self-hosted container"
 [ "$DO_ARC" -eq 1 ]      && echo "  • ARC Helm releases (arc-systems / arc-runners) — skipped if cluster is down"
-[ "$DO_CLUSTER" -eq 1 ]  && echo "  • Local cluster infrastructure (test-app, ArgoCD, kind cluster panoptes-local)"
+[ "$DO_CLUSTER" -eq 1 ]  && echo "  • Local cluster infrastructure (test-app, ArgoCD, kind cluster ${PROJECT_NAME}-local)"
 echo "  • .outputs/ artifact directory"
-echo "  • ARC chart tarballs (infrastructure/runners/arc/*/charts/)"
+echo "  • ARC chart tarballs (infrastructure/arc/charts/)"
 [ "$DO_CACHE" -eq 1 ]    && echo "  • Docker builder cache"
 [ "$DO_CACHE" -eq 1 ]    && command -v go >/dev/null 2>&1 && echo "  • Go module + build cache"
 echo
@@ -100,12 +106,12 @@ fi
 
 # ── Self-hosted runner container ──────────────────────────────────────────────
 _step "Removing self-hosted runner container"
-if docker ps -a --format '{{.Names}}' | grep -Fxq "panoptes-runner"; then
-  docker stop panoptes-runner 2>/dev/null || true
-  docker rm   panoptes-runner 2>/dev/null || true
+if docker ps -a --format '{{.Names}}' | grep -Fxq "${PROJECT_NAME}-runner"; then
+  docker stop "${PROJECT_NAME}-runner" 2>/dev/null || true
+  docker rm   "${PROJECT_NAME}-runner" 2>/dev/null || true
   _ok
 else
-  _dim "   panoptes-runner not running"
+  _dim "   ${PROJECT_NAME}-runner not running"
 fi
 
 # ── ARC Helm releases ─────────────────────────────────────────────────────────
@@ -113,14 +119,13 @@ _step "Tearing down ARC Helm releases"
 if [ "$DO_ARC" -eq 0 ]; then
   _skip
 else
-  _ARC_LOCAL_DIR="infrastructure/runners/arc/local"
-  _ARC_LOCAL_KUBECONFIG="$_ARC_LOCAL_DIR/../../../clusters/local/.kube/config"
-  _ARC_LOCAL_KUBECONFIG="$(realpath "$_ARC_LOCAL_KUBECONFIG" 2>/dev/null || echo "")"
+  _ARC_KUBECONFIG="$REPO_ROOT/infrastructure/clusters/local/.kube/config"
+  _ARC_KUBE_CTX="kind-${PROJECT_NAME}-local"
 
-  if [ -f "$_ARC_LOCAL_KUBECONFIG" ] && \
-     kubectl --kubeconfig "$_ARC_LOCAL_KUBECONFIG" --context kind-panoptes-local \
+  if [ -f "$_ARC_KUBECONFIG" ] && \
+     kubectl --kubeconfig "$_ARC_KUBECONFIG" --context "$_ARC_KUBE_CTX" \
        get nodes -o name >/dev/null 2>&1; then
-    make -C "$_ARC_LOCAL_DIR" -f local-arc.mk arc-local-destroy 2>&1 \
+    make arc-destroy 2>&1 \
       | grep -v "^$" | sed 's/^/   /' || { _yellow "   arc destroy failed (continuing)"; ERRORS=$((ERRORS+1)); }
     _ok
   else
@@ -141,15 +146,16 @@ else
 
   if [ ! -f "$_INFRA_TFVARS" ]; then
     _dim "   $_INFRA_TFVARS not found — skipping cluster destroy"
-  elif kind get clusters 2>/dev/null | grep -Fxq "panoptes-local" || \
+  elif kind get clusters 2>/dev/null | grep -Fxq "${PROJECT_NAME}-local" || \
        [ -f "$_INFRA_DIR/terraform.tfstate" ]; then
     (cd "$_INFRA_DIR" && \
       terraform init -input=false -reconfigure 2>&1 | tail -1 | sed 's/^/   /' && \
-      terraform destroy -auto-approve -var-file=.tfvars 2>&1 \
+      terraform destroy -auto-approve -var-file=.tfvars \
+        -var "general_runner_image=${PROJECT_NAME}/general-runner:${PROJECT_VERSION:-1.0}" 2>&1 \
         | grep -E '(Destroying|Destroyed|Error|Warning|complete)' | sed 's/^/   /') \
       || { _yellow "   cluster destroy failed (continuing)"; ERRORS=$((ERRORS+1)); }
     # Belt-and-suspenders: delete kind cluster directly if it still exists.
-    kind delete cluster --name panoptes-local 2>/dev/null || true
+    kind delete cluster --name "${PROJECT_NAME}-local" 2>/dev/null || true
     _ok
   else
     _dim "   no cluster or Terraform state found — skipping"
@@ -169,9 +175,7 @@ fi
 # ── ARC chart tarballs ────────────────────────────────────────────────────────
 _step "Removing ARC chart tarballs"
 _removed=0
-for _charts_dir in \
-    infrastructure/runners/arc/local/charts \
-    infrastructure/runners/arc/enterprise/charts; do
+for _charts_dir in infrastructure/arc/charts; do
   if [ -d "$_charts_dir" ]; then
     _size=$(du -sh "$_charts_dir" 2>/dev/null | cut -f1)
     rm -rf "$_charts_dir"

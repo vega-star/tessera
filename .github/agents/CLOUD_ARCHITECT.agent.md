@@ -20,7 +20,8 @@ Docker, Helm, kubectl). Understand the layout and conventions before making chan
 **Always consult the relevant speckit before provisioning or modifying infrastructure:**
 
 - **`automation/speckits/speckit.infrastructure.md`** — Module conventions, layout, naming, state management
-- **`infrastructure/runners/arc/speckit.arc.md`** — Actions Runner Controller (ARC) configuration and deployment
+- **`automation/speckits/speckit.arc.md`** — ARC operational procedures, credentials, post-restart recovery
+- **`infrastructure/arc/speckit.arc.md`** — ARC module internals, Terraform variables, Makefile targets
 
 ---
 
@@ -37,29 +38,20 @@ panoptes/
     │       └── versions.tf
     ├── images/                       # Docker image definitions
     │   ├── general_runner.dockerfile
-    │   ├── local_cluster.dockerfile
+    │   ├── arc_runner.dockerfile
     │   └── ...
-    └── runners/
-        └── arc/                      # Actions Runner Controller (ARC)
-            ├── local/                # Deploy to kind cluster
-            │   ├── main.tf
-            │   ├── variables.tf
-            │   ├── outputs.tf
-            │   ├── versions.tf
-            │   ├── .tfvars           # Configuration (in-repo)
-            │   ├── secrets.tfvars    # Sensitive data (gitignored)
-            │   ├── local-arc.mk      # Makefile targets for local ARC
-            │   ├── scripts/
-            │   │   └── arc-local-setup.sh  # Bootstrap script
-            │   └── charts/           # Pre-pulled Helm charts (cached)
-            ├── enterprise/           # Deploy to any Kubernetes cluster
-            │   ├── main.tf
-            │   ├── variables.tf
-            │   ├── outputs.tf
-            │   ├── versions.tf
-            │   ├── arc.mk
-            │   └── charts/
-            └── speckit.arc.md        # ARC configuration reference
+    ├── arc/                          # Actions Runner Controller (ARC)
+    │   ├── main.tf / variables.tf / outputs.tf / versions.tf
+    │   ├── arc.mk                    # unified Makefile (MODE=local|enterprise)
+    │   ├── module/                   # shared Terraform module
+    │   ├── local/                    # local-mode tfvars + secrets
+    │   ├── enterprise/               # enterprise-mode tfvars + secrets
+    │   ├── charts/                   # cached .tgz (gitignored)
+    │   ├── scripts/                  # bootstrap helpers
+    │   └── speckit.arc.md            # module-level reference
+    └── self-host/                    # static Docker runner (no Kubernetes)
+        ├── runner.dockerfile
+        └── speckit.runner.md
 ```
 
 Each root module has its own `terraform init` / `apply` scope. Modules are small
@@ -103,10 +95,12 @@ supports:
   its own image, labels, and scaling policy.
 - **Secrets management** — sensitive data (GitHub token, App credentials) lives in
   `secrets.tfvars` (gitignored), which Terraform reads automatically.
-- **Local deployment** (`infrastructure/runners/arc/local/`) — bootstrap with `make arc-local-setup`
-- **Enterprise deployment** (`infrastructure/runners/arc/enterprise/`) — deploy to
+- **Local deployment** (`infrastructure/arc/local/`) — bootstrap with `make arc-setup`
+- **Enterprise deployment** (`infrastructure/arc/enterprise/`) — deploy to
   external Kubernetes clusters
-- **Diagnostics** — `make arc-local-events`, `make arc-local-debug` for observability
+- **Diagnostics** — `make arc-events`, `make arc-debug` for observability
+
+See `automation/speckits/speckit.arc.md` for the full operational guide.
 
 ---
 

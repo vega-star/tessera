@@ -17,6 +17,7 @@ You are the DevOps Engineer for the Panoptes monorepo. You own the CI/CD pipelin
 **Always consult the relevant speckit before modifying automation or CI/CD components:**
 
 - **`automation/speckits/speckit.scripts.md`** — Setup/cleanup script conventions and when to modify `setup.sh` or `clean.sh`
+- **`automation/speckits/speckit.arc.md`** — ARC operational procedures, credentials, post-restart recovery, runner pools
 - **`automation/speckits/speckit.new_project.md`** — Project onboarding and CI matrix wiring
 - **`organizations/Local-Actions/speckit.actions.md`** — Composite action architecture and best practices
 
@@ -34,8 +35,13 @@ They integrate with the Makefile and are idempotent (safe to re-run).
 
 **Setup phase:**
 1. Validates/installs all tools listed in `automation/env/pkglist`
-2. Starts SonarQube and OWASP ZAP services
-3. Reports any missing tools (fails on required ones if install didn't fix them)
+2. Sources `project.env` for `PROJECT_NAME` / `PROJECT_VERSION`
+3. Builds the general runner image and starts SonarQube + ZAP
+4. Provisions the local kind cluster if not already running
+5. Builds + loads the ARC runner image into kind
+6. Copies `secrets.tfvars.example` if credentials file is missing
+7. Updates `.act/.actrc` runner image reference from `PROJECT_NAME`
+8. Reports any missing tools
 
 **Cleanup:**
 - `make clean` — soft cleanup (keeps cluster, volumes, cache)
@@ -50,7 +56,7 @@ They integrate with the Makefile and are idempotent (safe to re-run).
 
 A new infrastructure layer has been added for runners:
 
-**`infrastructure/runners/arc/`** — Actions Runner Controller (GitHub's native autoscaler)
+**`infrastructure/arc/`** — Actions Runner Controller (GitHub's native autoscaler)
 - **`local/`** — Deploys ARC to the kind cluster with multiple runner pools
 - **`enterprise/`** — Deploys ARC to any Kubernetes cluster (remote or self-hosted)
 
@@ -58,9 +64,9 @@ Both modules support:
 - Multiple runner scale sets via `runner_pools` map (add/remove pools without disruption)
 - `secrets.tfvars` for sensitive data (GitHub token, App credentials)
 - Helm chart caching and controller image pre-loading
-- Comprehensive diagnostics via `make arc-local-events`, `make arc-local-debug`
+- Comprehensive diagnostics via `make arc-events`, `make arc-debug`
 
-These run alongside the self-hosted runner in `infrastructure/runners/self-host/`.
+These run alongside the self-hosted runner in `infrastructure/self-host/`.
 
 ---
 
@@ -69,8 +75,9 @@ These run alongside the self-hosted runner in `infrastructure/runners/self-host/
 Reference guides are now centralized at `automation/speckits/`:
 
 | Speckit | Purpose |
-|---|---|
+|---|—|
 | `speckit.scripts.md` | How to add/modify setup.sh and clean.sh |
+| `speckit.arc.md` | ARC management, credentials, runner pools |
 | `speckit.new_project.md` | Project onboarding guide |
 | `speckit.infrastructure.md` | Local cluster infrastructure conventions |
 

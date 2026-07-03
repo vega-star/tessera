@@ -415,5 +415,5 @@ after the runner has been started.
 - [GitHub Actions Runner Repository](https://github.com/actions/runner)
 - [GitHub Actions Security Hardening Guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)
 - [Actions Runner Controller](https://github.com/actions/actions-runner-controller)
-- Project Makefiles: `infrastructure/runners/self-host/Makefile`, root `Makefile`
+- Project Makefiles: `infrastructure/self-host/Makefile`, root `Makefile`
 - Dockerfiles: `runner.dockerfile`, `self-hosted/general_runner.dockerfile`

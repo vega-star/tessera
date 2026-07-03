@@ -5,6 +5,11 @@
 
 MODE ?= local
 
+# Project identity — inherited from the root Makefile's project.env include.
+# Override at the command line: make arc-apply PROJECT_NAME=myproject
+PROJECT_NAME    ?= panoptes
+PROJECT_VERSION ?= 1.0
+
 .PHONY: arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts arc-setup \
         arc-check-cluster arc-load-images _arc-load-image arc-status arc-runners arc-logs arc-events arc-debug \
         arc-validate _arc-check-token _arc-check-tfvars
@@ -39,7 +44,7 @@ TF_VAR_FILES  = $(TFVARS_FLAG) $(SECRETS_FLAG) $(_KB_OVERRIDE)
 # Derive kind cluster name from kube_context (kind-<name> → <name>).
 # _KIND_CLUSTER is empty for non-kind contexts — used to gate image pre-loading.
 _KIND_CLUSTER := $(patsubst kind-%,%,$(filter kind-%,$(KUBE_CONTEXT)))
-CLUSTER_NAME  ?= $(or $(_KIND_CLUSTER),panoptes-local)
+CLUSTER_NAME  ?= $(or $(_KIND_CLUSTER),$(PROJECT_NAME)-local)
 
 # ── Shared kubectl / helm invocation shortcuts ────────────────────────────────
 _KC = --kubeconfig "$(KUBECONFIG)" $(if $(KUBE_CONTEXT),--context "$(KUBE_CONTEXT)",)

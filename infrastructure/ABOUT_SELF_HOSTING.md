@@ -58,7 +58,7 @@ make runner-start \
 
 ### Documentation
 
-→ See [infrastructure/runners/self-host/speckit.runner.md](self-host/speckit.runner.md) for detailed setup instructions.
+→ See [infrastructure/self-host/speckit.runner.md](self-host/speckit.runner.md) for detailed setup instructions.
 
 ---
 
@@ -74,7 +74,7 @@ This repository provides **two ARC modules**:
 Deploy ARC to a **local kind cluster** for development and testing.
 
 ```bash
-cd infrastructure/runners/arc
+cd infrastructure/arc
 terraform init
 terraform plan -var-file=local.tfvars
 terraform apply -var-file=local.tfvars
@@ -130,7 +130,7 @@ terraform apply -var-file=enterprise.tfvars -var-file=secrets.tfvars
 
 ### Documentation
 
-→ See [infrastructure/runners/arc/speckit.arc.md](arc/speckit.arc.md) for detailed setup instructions.
+→ See [infrastructure/arc/speckit.arc.md](arc/speckit.arc.md) for detailed setup instructions.
 
 ---
 
@@ -223,8 +223,8 @@ For solution-specific diagnostics:
 
 1. **Read** the overview above and identify which solution fits your needs
 2. **Review** the relevant speckit:
-   - [infrastructure/runners/self-host/speckit.runner.md](self-host/speckit.runner.md)
-   - [infrastructure/runners/arc/speckit.arc.md](arc/speckit.arc.md)
+   - [infrastructure/self-host/speckit.runner.md](self-host/speckit.runner.md)
+   - [infrastructure/arc/speckit.arc.md](arc/speckit.arc.md)
 3. **Deploy** your chosen solution using the step-by-step guides
 4. **Test** by running a workflow that targets the runner
 5. **Monitor** via GitHub UI or `kubectl` (ARC only)

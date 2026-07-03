@@ -23,6 +23,17 @@ set -Eeuo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
+# ── Project configuration ────────────────────────────────────────────────────
+if [ -f "$REPO_ROOT/project.env" ]; then
+  set -a
+  # shellcheck disable=SC1090,SC1091
+  source "$REPO_ROOT/project.env"
+  set +a
+fi
+PROJECT_NAME="${PROJECT_NAME:-panoptes}"
+PROJECT_VERSION="${PROJECT_VERSION:-1.0}"
+GITHUB_ORG="${GITHUB_ORG:-vega-star}"
+
 # ── Colours (matching clean.sh) ───────────────────────────────────────────────
 _green()  { printf '\033[32m%s\033[0m\n' "$*"; }
 _yellow() { printf '\033[33m%s\033[0m\n' "$*"; }
@@ -246,7 +257,59 @@ echo "   Service status:"
 docker compose ps sonarqube zap 2>/dev/null | sed 's/^/   /'
 _ok
 
-# ── Final validation ─────────────────────────────────────────────────────────
+# ── 10. Provision local kind cluster ──────────────────────────────────────
+_step "Provisioning local kind cluster"
+_CLUSTER_NAME="${PROJECT_NAME}-local"
+if kind get clusters 2>/dev/null | grep -qx "$_CLUSTER_NAME"; then
+  _dim "   Kind cluster '${_CLUSTER_NAME}' already running"
+else
+  echo "   Creating kind cluster '${_CLUSTER_NAME}'..."
+  make apply
+  _ok
+fi
+
+# ── 11. Build and load ARC runner image ──────────────────────────────────
+_step "Building and loading ARC runner image"
+_ARC_IMG="${PROJECT_NAME}/arc-runner:${PROJECT_VERSION}"
+if docker image inspect "$_ARC_IMG" >/dev/null 2>&1; then
+  _dim "   ${_ARC_IMG} already built"
+else
+  echo "   Building ${_ARC_IMG}..."
+  make arc-runner-build
+  _ok
+fi
+if kind get clusters 2>/dev/null | grep -qx "$_CLUSTER_NAME"; then
+  echo "   Loading runner images into kind cluster..."
+  make arc-load-images
+else
+  _yellow "   Cluster not up yet — run 'make arc-load-images' after 'make apply' succeeds"
+fi
+
+# ── 12. ARC credentials ────────────────────────────────────────────────
+_step "Checking ARC credentials"
+_SECRETS="$REPO_ROOT/infrastructure/arc/local/secrets.tfvars"
+_EXAMPLE="${_SECRETS}.example"
+if [ -f "$_SECRETS" ]; then
+  _dim "   secrets.tfvars already exists"
+else
+  if [ -f "$_EXAMPLE" ]; then
+    cp "$_EXAMPLE" "$_SECRETS"
+    _yellow "   Created infrastructure/runners/arc/local/secrets.tfvars from example."
+  fi
+  _yellow "   Fill in GitHub App credentials in secrets.tfvars, then run:"
+  _yellow "     make arc-setup"
+fi
+
+# ── 13. Update .actrc runner image reference ──────────────────────────────
+_step "Updating .actrc"
+_ACTRC="$REPO_ROOT/.act/.actrc"
+if [ -f "$_ACTRC" ]; then
+  sed -i "s|^-P ubuntu-latest=.*|-P ubuntu-latest=${PROJECT_NAME}/general-runner:${PROJECT_VERSION}|" "$_ACTRC"
+  _dim "   -P ubuntu-latest=${PROJECT_NAME}/general-runner:${PROJECT_VERSION}"
+  _ok
+fi
+
+# ── Final validation ──────────────────────────────────────────────────────────
 _step "Validating installed dependencies"
 if ! _print_dep_table; then
   _red "   One or more required tools are still missing. Re-run setup or install manually."
@@ -259,10 +322,15 @@ echo
 _bold "════════════════════════════════════════════════"
 _green "  Setup complete."
 echo
-echo "  Validate your environment:"
-echo "    make help"
-echo "    make list"
-echo "    make dotnet"
+echo "  Project: ${PROJECT_NAME}  (edit project.env to rename)"
+echo
+echo "  Act workflow targets:"
+echo "    make list       # list available jobs"
+echo "    make dotnet     # run .NET workflow"
+echo
+echo "  ARC (Actions Runner Controller):"
+echo "    make arc-setup  # deploy ARC — fill secrets.tfvars first"
+echo "    make arc-status # check controller and runner pods"
 echo
 echo "  When done, free all resources with:"
 echo "    make clean-all"

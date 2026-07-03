@@ -140,8 +140,8 @@ The local kind cluster must be up before interacting with ARC:
 
 1. Copy and fill in the credentials file:
 
-        cp infrastructure/runners/arc/local/secrets.tfvars.example \
-           infrastructure/runners/arc/local/secrets.tfvars
+        cp infrastructure/arc/local/secrets.tfvars.example \
+           infrastructure/arc/local/secrets.tfvars
         # edit secrets.tfvars — add GitHub App ID, installation ID, and private key
 
 2. Run the full bootstrap:
@@ -186,7 +186,7 @@ Rebuild from scratch (e.g. after updating the base image):
 
 ### Credentials
 
-ARC uses a GitHub App for authentication. The app credentials live in `infrastructure/runners/arc/local/secrets.tfvars` (gitignored).
+ARC uses a GitHub App for authentication. The app credentials live in `infrastructure/arc/local/secrets.tfvars` (gitignored).
 
 Required fields:
 

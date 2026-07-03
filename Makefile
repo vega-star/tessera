@@ -1,23 +1,31 @@
-ACT ?= act
+# ── Project identity ─────────────────────────────────────────────────────────
+# Edit project.env to rename. All image names, containers, cluster names, and
+# labels are derived from PROJECT_NAME. Rebuild images and re-apply after changing.
+-include project.env
+export PROJECT_NAME PROJECT_VERSION GITHUB_ORG
+PROJECT_NAME    ?= panoptes
+PROJECT_VERSION ?= 1.0
+GITHUB_ORG      ?= vega-star
+
+ACT ?= act --config .act/.actrc
 DOCKER ?= docker
 COMPOSE ?= docker compose
 COMPOSE_FILE ?= docker-compose.yml
 SHELL := /bin/bash
 
-RUNNER_IMAGE ?= panoptes/general-runner:1.0
-
-ARC_RUNNER_IMAGE  ?= panoptes/arc-runner:1.0
+RUNNER_IMAGE          ?= $(PROJECT_NAME)/general-runner:$(PROJECT_VERSION)
+ARC_RUNNER_IMAGE      ?= $(PROJECT_NAME)/arc-runner:$(PROJECT_VERSION)
 ARC_RUNNER_DOCKERFILE ?= infrastructure/images/arc_runner.dockerfile
 
 # Self-hosted runner
-RUNNER_IMAGE_SH   ?= panoptes/self-hosted-runner:1.0
-RUNNER_DOCKERFILE ?= infrastructure/runners/self-host/runner.dockerfile
-RUNNER_VERSION    ?= 2.334.0
-RUNNER_SHA256     ?= 048024cd2c848eb6f14d5646d56c13a4def2ae7ee3ad12122bee960c56f3d271
-RUNNER_CONTAINER  ?= panoptes-runner
-GITHUB_URL        ?= https://github.com/vega-star/panoptes
-RUNNER_NAME       ?= panoptes-local
-RUNNER_LABELS     ?= self-hosted,linux,panoptes
+RUNNER_IMAGE_SH    ?= $(PROJECT_NAME)/self-hosted-runner:$(PROJECT_VERSION)
+RUNNER_DOCKERFILE  ?= infrastructure/self-host/runner.dockerfile
+RUNNER_VERSION     ?= 2.334.0
+RUNNER_SHA256      ?= 048024cd2c848eb6f14d5646d56c13a4def2ae7ee3ad12122bee960c56f3d271
+RUNNER_CONTAINER   ?= $(PROJECT_NAME)-runner
+GITHUB_URL         ?= https://github.com/$(GITHUB_ORG)/$(PROJECT_NAME)
+RUNNER_NAME        ?= $(PROJECT_NAME)-local
+RUNNER_LABELS      ?= self-hosted,linux,$(PROJECT_NAME)
 
 MATRIX_WORKFLOW ?= .act/local-matrix-build.yml
 DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/local-deploy-dev.yml
@@ -27,7 +35,7 @@ LOCAL_INFRA_DIR ?= infrastructure/clusters/local
 LOCAL_INFRA_MAKEFILE ?= local.mk
 
 # ARC (Actions Runner Controller)
-ARC_DIR ?= infrastructure/runners/arc
+ARC_DIR ?= infrastructure/arc
 ARC_MAKEFILE ?= arc.mk
 
 .PHONY: help build rebuild image-shell image-remove \
@@ -49,7 +57,7 @@ help:
 	@echo "Image targets"
 	@echo "  make build                Build all images via Compose"
 	@echo "  make rebuild              Rebuild all images without cache"
-	@echo "  make arc-runner-build     Build the ARC runner image (panoptes/arc-runner:1.0)"
+	@echo "  make arc-runner-build     Build the ARC runner image ($(ARC_RUNNER_IMAGE))"
 	@echo "  make arc-runner-rebuild   Rebuild the ARC runner image without cache"
 	@echo "  make image-shell          Open a shell in the runner image"
 	@echo "  make image-remove         Remove runner image from local Docker"
@@ -61,7 +69,7 @@ help:
 	@echo "  make sonar-logs           Tail SonarQube container logs"
 	@echo ""
 	@echo "Self-hosted runner targets"
-	@echo "  make runner-build       Build the self-hosted runner image (requires panoptes/general-runner:1.0)"
+	@echo "  make runner-build       Build the self-hosted runner image (requires $(RUNNER_IMAGE))"
 	@echo "  make runner-rebuild     Rebuild the self-hosted runner image without cache"
 	@echo "  make runner-start       Register and start the runner (requires RUNNER_TOKEN=<token>)"
 	@echo "                          GITHUB_URL controls scope: org URL → org token, repo URL → repo token"
@@ -98,7 +106,7 @@ help:
 	@echo "  make output           Show local Terraform outputs"
 	@echo "  make status           Show local cluster nodes and Helm releases"
 	@echo "  make pods             Show local cluster pods"
-	@echo "  make services         Show local panoptes services"
+	@echo "  make services         Show local $(PROJECT_NAME) services"
 	@echo "  make cluster-delete   Delete local kind cluster"
 	@echo ""
 	@echo "ARC targets (Actions Runner Controller)"
@@ -120,7 +128,7 @@ help:
 	@echo "  make arc-logs             Tail controller logs (running pod only)"
 	@echo "  make arc-validate         Validate GitHub App auth, scale set, and listener health"
 	@echo "  Runner image"
-	@echo "  make arc-runner-build     Build the ARC runner image (panoptes/arc-runner:1.0)"
+	@echo "  make arc-runner-build     Build the ARC runner image ($(ARC_RUNNER_IMAGE))"
 	@echo "  make arc-runner-rebuild   Rebuild the ARC runner image without cache"
 	@echo ""
 	@echo "Utility"
@@ -131,12 +139,14 @@ help:
 
 # - Wrappers to call into sub-Makefiles for local modules.
 init workspace plan apply destroy output status pods services cluster-delete:
-	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@
+	$(MAKE) -C $(LOCAL_INFRA_DIR) -f $(LOCAL_INFRA_MAKEFILE) $@ \
+	  PROJECT_NAME=$(PROJECT_NAME) PROJECT_VERSION=$(PROJECT_VERSION)
 
 arc-init arc-plan arc-apply arc-destroy arc-output arc-pull-charts \
 arc-setup arc-check-cluster arc-load-images \
 arc-status arc-runners arc-logs arc-events arc-debug arc-validate:
-	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $@ MODE=local
+	$(MAKE) -C $(ARC_DIR) -f $(ARC_MAKEFILE) $@ MODE=local \
+	  PROJECT_NAME=$(PROJECT_NAME) PROJECT_VERSION=$(PROJECT_VERSION)
 
 # - Root-level commands
 build:
@@ -164,7 +174,7 @@ runner-build: build
 	  --build-arg RUNNER_SHA256=$(RUNNER_SHA256) \
 	  -t $(RUNNER_IMAGE_SH) \
 	  -f $(RUNNER_DOCKERFILE) \
-	  infrastructure/runners/self-host
+	  infrastructure/self-host
 
 runner-rebuild: build
 	$(DOCKER) build --no-cache \
@@ -173,7 +183,7 @@ runner-rebuild: build
 	  --build-arg RUNNER_SHA256=$(RUNNER_SHA256) \
 	  -t $(RUNNER_IMAGE_SH) \
 	  -f $(RUNNER_DOCKERFILE) \
-	  infrastructure/runners/self-host
+	  infrastructure/self-host
 
 runner-start:
 	@[ -n "$(RUNNER_TOKEN)" ] || { \

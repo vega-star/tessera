@@ -25,7 +25,7 @@ The kind cluster and Docker are **not** required for enterprise mode. But the ta
 ## 1 — Configure the tfvars
 
 ```sh
-cd infrastructure/runners/arc
+cd infrastructure/arc
 cp enterprise.tfvars.example enterprise.tfvars
 $EDITOR enterprise.tfvars
 ```

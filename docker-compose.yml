@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/general_runner.dockerfile
-    image: panoptes/general-runner:1.0
+    image: ${PROJECT_NAME:-panoptes}/general-runner:${PROJECT_VERSION:-1.0}
     profiles:
       - build
     networks:
@@ -31,13 +31,13 @@ services:
   # ─── ARC runner ─────────────────────────────────────────────────────────────
   # ARC scale-set runner image — extends the official actions-runner base with
   # the full CI/CD toolchain (.NET 8, JDK 21, Python 3, Node 20, etc.).
-  # Used by the local kind ARC deployment (infrastructure/runners/arc).
+  # Used by the local kind ARC deployment (infrastructure/arc).
   # Not started by default; build with: make arc-runner-build
   arc-runner:
     build:
       context: .
       dockerfile: infrastructure/images/arc_runner.dockerfile
-    image: panoptes/arc-runner:1.0
+    image: ${PROJECT_NAME:-panoptes}/arc-runner:${PROJECT_VERSION:-1.0}
     profiles:
       - build
     networks:
@@ -51,7 +51,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/sonar_host.dockerfile
-    image: panoptes/sonar:latest
+    image: ${PROJECT_NAME:-panoptes}/sonar:latest
     container_name: sonarqube
     ports:
       - "9000:9000"
@@ -80,7 +80,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/argocd.dockerfile
-    image: panoptes/argocd:latest
+    image: ${PROJECT_NAME:-panoptes}/argocd:latest
     container_name: argocd
     ports:
       - "8080:8080"
@@ -109,7 +109,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/owasp_zap.dockerfile
-    image: panoptes/zap-stable:latest
+    image: ${PROJECT_NAME:-panoptes}/zap-stable:latest
     container_name: zap
     ports:
       - "8090:8090"
@@ -134,7 +134,7 @@ networks:
     external: true
 
   # kind's default bridge network — ArgoCD joins it to reach the control-plane
-  # container directly via its DNS name (panoptes-local-control-plane:6443).
+  # container directly via its DNS name (<cluster-name>-control-plane:6443).
   kind:
     name: kind
     external: true

@@ -1,4 +1,4 @@
-# Speckit: infrastructure/runners/arc — Actions Runner Controller
+# Speckit: infrastructure/arc — Actions Runner Controller
 
 This directory deploys [ARC v2 (scale sets)](https://github.com/actions/actions-runner-controller) — the Kubernetes-native GitHub Actions runner pool. A single Terraform module and one Makefile cover both local (kind) and enterprise (any cluster) deployments. Switch between them with `MODE=local` (default) or `MODE=enterprise`.
 
@@ -113,13 +113,13 @@ For local mode, the kind cluster must be running: `make apply` from the repo roo
 make apply
 
 # 2. Copy the config template and review it
-cp infrastructure/runners/arc/local/local.tfvars.example \
-   infrastructure/runners/arc/local/local.tfvars
+cp infrastructure/arc/local/local.tfvars.example \
+   infrastructure/arc/local/local.tfvars
 # Review: github_config_url, arc_namespace, runner_pools
 
 # 3. Copy secrets template and fill in credentials
-cp infrastructure/runners/arc/local/secrets.tfvars.example \
-   infrastructure/runners/arc/local/secrets.tfvars
+cp infrastructure/arc/local/secrets.tfvars.example \
+   infrastructure/arc/local/secrets.tfvars
 # Edit: github_token = "ghp_..." (PAT) or fill in App credentials
 
 # 4. Full bootstrap (charts + images + apply)
@@ -138,15 +138,15 @@ See `local/LOCAL_GUIDE.md` for the full step-by-step.
 
 ```sh
 # 1. Copy and fill in the enterprise tfvars
-cp infrastructure/runners/arc/enterprise/enterprise.tfvars.example \
-   infrastructure/runners/arc/enterprise/enterprise.tfvars
-$EDITOR infrastructure/runners/arc/enterprise/enterprise.tfvars
+cp infrastructure/arc/enterprise/enterprise.tfvars.example \
+   infrastructure/arc/enterprise/enterprise.tfvars
+$EDITOR infrastructure/arc/enterprise/enterprise.tfvars
 # Set: kubeconfig_path, kube_context, github_config_url, runner_pools
 
 # 2. Copy and fill in secrets
-cp infrastructure/runners/arc/enterprise/secrets.tfvars.example \
-   infrastructure/runners/arc/enterprise/secrets.tfvars
-$EDITOR infrastructure/runners/arc/enterprise/secrets.tfvars
+cp infrastructure/arc/enterprise/secrets.tfvars.example \
+   infrastructure/arc/enterprise/secrets.tfvars
+$EDITOR infrastructure/arc/enterprise/secrets.tfvars
 # Set: github_token = "ghp_..." (PAT) or fill in App credentials
 
 # 3. Deploy
