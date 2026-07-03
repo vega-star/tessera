@@ -124,3 +124,93 @@ The reusable workflow accepts optional input overrides for .NET pathing:
 - `dotnet_test_project_path`
 
 This makes it easy to change project folder layout without rewriting workflow logic.
+
+## ARC (Actions Runner Controller)
+
+ARC is how Panoptes runs GitHub Actions jobs locally on a kind Kubernetes cluster via the [Actions Runner Controller](https://github.com/actions/actions-runner-controller) scale sets mode. Runners are ephemeral pods that ARC creates on demand when a job is queued and destroys when it completes.
+
+### Prerequisites
+
+The local kind cluster must be up before interacting with ARC:
+
+        make apply          # create the cluster (one-time or after cluster-delete)
+        make status         # verify cluster is ready
+
+### First-time setup
+
+1. Copy and fill in the credentials file:
+
+        cp infrastructure/runners/arc/local/secrets.tfvars.example \
+           infrastructure/runners/arc/local/secrets.tfvars
+        # edit secrets.tfvars — add GitHub App ID, installation ID, and private key
+
+2. Run the full bootstrap:
+
+        make arc-setup
+
+   This pulls the Helm chart tarballs, pre-loads the controller image into kind, and runs `terraform apply` to deploy the ARC controller and runner scale set.
+
+3. Verify the listener is connected:
+
+        make arc-status     # Helm release status + pod summary
+        make arc-logs       # tail the controller logs
+
+   You should see the listener pod in the `action-runner-controller` namespace with status `1/1 Running`.
+
+### Runner image
+
+The runner pods use a locally-built image (`panoptes/arc-runner:1.0`). Build and load it into kind:
+
+        make arc-runner-build           # build the image from the dockerfile
+        make arc-load-images            # load controller + runner images into kind
+
+Rebuild from scratch (e.g. after updating the base image):
+
+        make arc-runner-rebuild         # --no-cache build
+        make arc-load-images
+
+> The runner image is not on any public registry — it must be present in Docker and loaded into kind before `arc-apply`.
+
+### Daily use
+
+| Goal | Command |
+|---|---|
+| Deploy / re-apply changes | `make arc-apply` |
+| Tear down ARC | `make arc-destroy` |
+| Show Helm release status | `make arc-status` |
+| Show current runner pods | `make arc-runners` |
+| Tail controller logs | `make arc-logs` |
+| Show cluster events | `make arc-events` |
+| Full debug snapshot | `make arc-debug` |
+| Validate credentials + listener | `make arc-validate` |
+
+### Credentials
+
+ARC uses a GitHub App for authentication. The app credentials live in `infrastructure/runners/arc/local/secrets.tfvars` (gitignored).
+
+Required fields:
+
+```hcl
+github_app_id             = "123456"
+github_app_installation_id = "987654321"
+github_app_private_key    = <<-EOT
+-----BEGIN RSA PRIVATE KEY-----
+...
+-----END RSA PRIVATE KEY-----
+EOT
+```
+
+To get a new private key: GitHub → Settings → Developer settings → GitHub Apps → your app → **Private keys** → Generate a private key. Download the `.pem` file, paste its contents into `secrets.tfvars`, then run `make arc-apply`.
+
+> If the listener pod crashes with `401 Unauthorized` after a machine restart, the private key in `secrets.tfvars` no longer matches the one registered with the GitHub App. Regenerate and update it as above.
+
+### After a machine restart
+
+The kind cluster container has `RestartPolicy: unless-stopped`, so it comes back when Docker starts. Kubernetes restores its state from etcd and ARC pods restart automatically — no manual steps are needed as long as the GitHub App credentials are valid.
+
+If Docker Desktop is configured to start on Windows login, everything recovers without intervention.
+
+If something looks off after restart:
+
+        make arc-validate               # check credentials and listener health
+        make arc-apply                  # re-reconcile if needed
