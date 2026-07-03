@@ -70,7 +70,7 @@ Makefile                  # local tooling only
 .act/.actrc               # runner image mapping
 docker-compose.yml        # local services only
 local.env                 # local env vars
-projects/                 # sample project source (becoming submodules)
+organizations/Local-Core/example-*/  # example project source (becoming submodules)
 .github/workflows/        # monorepo CI workflows
 ```
 

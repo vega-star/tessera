@@ -28,9 +28,9 @@ RUNNER_NAME        ?= $(PROJECT_NAME)-local
 RUNNER_LABELS      ?= self-hosted,linux,$(PROJECT_NAME)
 
 MATRIX_WORKFLOW ?= .act/local-matrix-build.yml
-DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/local-deploy-dev.yml
-PYTHON_WORKFLOW ?= projects/python/.github/workflows/local-deploy-dev.yml
-JAVA_WORKFLOW   ?= projects/java/.github/workflows/local-deploy-dev.yml
+DOTNET_WORKFLOW ?= organizations/Local-Core/example-dotnet/.github/workflows/local-deploy-dev.yml
+PYTHON_WORKFLOW ?= organizations/Local-Core/example-python/.github/workflows/local-deploy-dev.yml
+JAVA_WORKFLOW   ?= organizations/Local-Core/example-java/.github/workflows/local-deploy-dev.yml
 LOCAL_INFRA_DIR ?= infrastructure/clusters/local
 LOCAL_INFRA_MAKEFILE ?= local.mk
 
@@ -241,31 +241,31 @@ matrix-dry:
 matrix-artifacts: matrix
 
 dotnet:
-	$(ACT) workflow_dispatch -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env
+	$(ACT) workflow_dispatch -W $(DOTNET_WORKFLOW) --var-file organizations/Local-Core/example-dotnet/repo.env
 
 dotnet-dry:
-	$(ACT) workflow_dispatch -W $(DOTNET_WORKFLOW) --var-file projects/dotnet/repo.env -n
+	$(ACT) workflow_dispatch -W $(DOTNET_WORKFLOW) --var-file organizations/Local-Core/example-dotnet/repo.env -n
 
 python:
-	$(ACT) workflow_dispatch -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env
+	$(ACT) workflow_dispatch -W $(PYTHON_WORKFLOW) --var-file organizations/Local-Core/example-python/repo.env
 
 python-dry:
-	$(ACT) workflow_dispatch -W $(PYTHON_WORKFLOW) --var-file projects/python/repo.env -n
+	$(ACT) workflow_dispatch -W $(PYTHON_WORKFLOW) --var-file organizations/Local-Core/example-python/repo.env -n
 
 java:
-	$(ACT) workflow_dispatch -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env
+	$(ACT) workflow_dispatch -W $(JAVA_WORKFLOW) --var-file organizations/Local-Core/example-java/repo.env
 
 java-medium:
-	$(ACT) workflow_dispatch -W projects/java-medium/.github/workflows/local-deploy-dev.yml --var-file projects/java-medium/repo.env
+	$(ACT) workflow_dispatch -W organizations/Local-Core/example-medium/.github/workflows/local-deploy-dev.yml --var-file organizations/Local-Core/example-medium/repo.env
 
 java-dry:
-	$(ACT) workflow_dispatch -W $(JAVA_WORKFLOW) --var-file projects/java/repo.env -n
+	$(ACT) workflow_dispatch -W $(JAVA_WORKFLOW) --var-file organizations/Local-Core/example-java/repo.env -n
 
 CALLERS_SOURCE ?= organizations/Local-Core/reusable-callers/.github/workflows
 
 # Sync callers from the canonical source into a project directory.
 # Uses the same logic as the "self-update" workflow.
-# Usage: $(call sync-callers,projects/<project>)
+# Usage: $(call sync-callers,organizations/Local-Core/<project>)
 define sync-callers
 	@PROJECT_DIR=$(1); \
 	SOURCE=$(CALLERS_SOURCE); \
@@ -283,20 +283,20 @@ define sync-callers
 endef
 
 self-update-dotnet:
-	@echo "Syncing callers → projects/dotnet"
-	$(call sync-callers,projects/dotnet)
+	@echo "Syncing callers → organizations/Local-Core/example-dotnet"
+	$(call sync-callers,organizations/Local-Core/example-dotnet)
 
 self-update-java:
-	@echo "Syncing callers → projects/java"
-	$(call sync-callers,projects/java)
+	@echo "Syncing callers → organizations/Local-Core/example-java"
+	$(call sync-callers,organizations/Local-Core/example-java)
 
 self-update-java-medium:
-	@echo "Syncing callers → projects/java-medium"
-	$(call sync-callers,projects/java-medium)
+	@echo "Syncing callers → organizations/Local-Core/example-medium"
+	$(call sync-callers,organizations/Local-Core/example-medium)
 
 self-update-python:
-	@echo "Syncing callers → projects/python"
-	$(call sync-callers,projects/python)
+	@echo "Syncing callers → organizations/Local-Core/example-python"
+	$(call sync-callers,organizations/Local-Core/example-python)
 
 self-update: self-update-dotnet self-update-java self-update-java-medium self-update-python
 

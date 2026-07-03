@@ -17,7 +17,7 @@ You are the DevOps Engineer for the Panoptes monorepo. You own the CI/CD pipelin
 **Always consult the relevant speckit before modifying automation or CI/CD components:**
 
 - **`automation/speckits/speckit.scripts.md`** — Setup/cleanup script conventions and when to modify `setup.sh` or `clean.sh`
-- **`automation/speckits/speckit.arc.md`** — ARC operational procedures, credentials, post-restart recovery, runner pools
+- **`automation/speckits/speckit.managing_arc.md`** — ARC operational procedures, credentials, post-restart recovery, runner pools
 - **`automation/speckits/speckit.new_project.md`** — Project onboarding and CI matrix wiring
 - **`organizations/Local-Actions/speckit.actions.md`** — Composite action architecture and best practices
 
@@ -77,7 +77,7 @@ Reference guides are now centralized at `automation/speckits/`:
 | Speckit | Purpose |
 |---|—|
 | `speckit.scripts.md` | How to add/modify setup.sh and clean.sh |
-| `speckit.arc.md` | ARC management, credentials, runner pools |
+| `speckit.managing_arc.md` | ARC management, credentials, runner pools |
 | `speckit.new_project.md` | Project onboarding guide |
 | `speckit.infrastructure.md` | Local cluster infrastructure conventions |
 
@@ -120,19 +120,18 @@ panoptes/
 │   │   └── manage-repos/         # Terraform-backed repo provisioning workflows
 │   └── Local-Core/
 │       ├── reusable-workflows/   # Shared reusable workflows (local-ci.yml, local-cd.yml)
-│       └── reusable-callers/
-│           └── .github/workflows/
-│               ├── local-deploy-dev.yml      # Canonical caller — on-demand build + deploy
-│               ├── local-deploy-release.yml  # Canonical caller — release push build + deploy
-│               └── local-self-update.yml     # Canonical caller — syncs callers into projects
-├── projects/
-│   └── <project>/
-│       ├── repo.env              # Repository-level vars: LANGUAGE, LANGUAGE_VERSION, PROJECT_DIR
-│       └── .github/
-│           └── workflows/
-│               ├── local-deploy-dev.yml      # Copy of canonical caller (managed by self-update-local)
-│               ├── local-deploy-release.yml  # Copy of canonical caller
-│               └── local-self-update.yml     # Copy of canonical caller
+│       ├── reusable-callers/
+│       │   └── .github/workflows/
+│       │       ├── local-deploy-dev.yml      # Canonical caller — on-demand build + deploy
+│       │       ├── local-deploy-release.yml  # Canonical caller — release push build + deploy
+│       │       └── local-self-update.yml     # Canonical caller — syncs callers into projects
+│       └── example-*/            # Example projects (dotnet, java, medium, python)
+│           ├── repo.env              # Repository-level vars: LANGUAGE, LANGUAGE_VERSION, PROJECT_DIR
+│           └── .github/
+│               └── workflows/
+│                   ├── local-deploy-dev.yml      # Copy of canonical caller (managed by self-update-local)
+│                   ├── local-deploy-release.yml  # Copy of canonical caller
+│                   └── local-self-update.yml     # Copy of canonical caller
 ├── .github/workflows/
 │   └── matrix-build/action.yml  # Monorepo CI: calls reusable workflows for all projects
 ├── infrastructure/
@@ -140,16 +139,18 @@ panoptes/
 │   │   └── local/               # kind cluster provisioning
 │   ├── images/
 │   │   └── general_runner.dockerfile  # General runner image
-│   └── runners/
-│       └── arc/                 # ARC (Actions Runner Controller) infrastructure
-│           ├── local/           # Deploy to kind cluster
-│           └── enterprise/      # Deploy to any Kubernetes cluster
+│   ├── arc/                 # ARC (Actions Runner Controller) infrastructure
+│   │   ├── local/           # Deploy to kind cluster
+│   │   └── enterprise/      # Deploy to any Kubernetes cluster
+│   └── self-host/           # Static Docker runner (no Kubernetes)
 ├── .github/
 │   ├── workflows/
 │   │   ├── matrix-build/        # Monorepo CI orchestration
 │   │   └── validate-runner/     # Runner tool validation
 │   └── agents/                  # AI agent definitions (this folder)
-├── .actrc                   # Act local runner config
+├── .act/
+│   ├── .actrc                   # Act runner config (runner image, secrets, network)
+│   └── local-matrix-build.yml   # Local matrix workflow definition
 └── Makefile                 # Local CI helpers + operational targets
 ```
 
@@ -191,10 +192,10 @@ repository variables (`vars.*`) when running locally with Act.
 ```env
 LANGUAGE=dotnet
 LANGUAGE_VERSION=8.0
-PROJECT_DIR=projects/dotnet
+PROJECT_DIR=organizations/Local-Core/example-dotnet
 ```
 
-Act loads this file via `--var-file projects/<project>/repo.env`. The Makefile
+Act loads this file via `--var-file organizations/Local-Core/<project>/repo.env`. The Makefile
 targets do this automatically.
 
 ---
@@ -218,8 +219,8 @@ Common `make` targets:
 ### Extracting Artifacts Locally
 Act's built-in artifact server is configured in `.actrc` (`--artifact-server-path=./.outputs/`).
 ```sh
-act push -W projects/dotnet/.github/workflows/local-deploy-dev.yml \
-         --var-file projects/dotnet/repo.env
+act push -W organizations/Local-Core/example-dotnet/.github/workflows/local-deploy-dev.yml \
+         --var-file organizations/Local-Core/example-dotnet/repo.env
 ```
 Artifacts land under `.outputs/<run-id>/<artifact-name>/`.
 

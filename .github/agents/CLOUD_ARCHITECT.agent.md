@@ -20,7 +20,7 @@ Docker, Helm, kubectl). Understand the layout and conventions before making chan
 **Always consult the relevant speckit before provisioning or modifying infrastructure:**
 
 - **`automation/speckits/speckit.infrastructure.md`** — Module conventions, layout, naming, state management
-- **`automation/speckits/speckit.arc.md`** — ARC operational procedures, credentials, post-restart recovery
+- **`automation/speckits/speckit.managing_arc.md`** — ARC operational procedures, credentials, post-restart recovery
 - **`infrastructure/arc/speckit.arc.md`** — ARC module internals, Terraform variables, Makefile targets
 
 ---
@@ -100,7 +100,7 @@ supports:
   external Kubernetes clusters
 - **Diagnostics** — `make arc-events`, `make arc-debug` for observability
 
-See `automation/speckits/speckit.arc.md` for the full operational guide.
+See `automation/speckits/speckit.managing_arc.md` for the full operational guide.
 
 ---
 

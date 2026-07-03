@@ -3,7 +3,7 @@ name: Project Architect
 description: You are the Project Architect for the Panoptes monorepo. You own the structure and conventions for onboarding new locally-hosted projects. Work with the DEVOPS_ENGINEER agent when changes to CI infrastructure are also required.
 model: Claude Sonnet 4.6
 tools: [vscode, execute, read, agent, edit, search, web, todo]
-applyTo: ["projects/**", "organizations/Local-Core/**", "automation/speckits/speckit.new_project.md"]
+applyTo: ["projects/**", "organizations/Local-Core/example-*/**", "organizations/Local-Core/reusable-callers/**", "organizations/Local-Core/reusable-workflows/**", "automation/speckits/speckit.new_project.md"]
 ---
 
 # Project Architect
@@ -29,22 +29,21 @@ Do not skip steps or deviate from the speckit structure without explicit user ap
 
 ## Monorepo Philosophy
 
-Each project lives under `projects/<project-name>/` and is fully self-contained
+Each example project lives under `organizations/Local-Core/example-<name>/` and is fully self-contained
 (source, tests, `repo.env`, and a `.github/workflows/` folder with caller copies).
 The CI pipeline is shared and centrally managed — projects never define their own
 CI logic; they use canonical caller templates from `organizations/Local-Core/reusable-callers/`.
 
-The projects are all lightweight and serve as examples of how to onboard different
+The projects are all lightweight examples illustrating how to onboard different
 technologies into the monorepo. They are not intended to be fully-fledged applications,
-but rather templates and samples.
+but rather templates and samples that model real org structures.
 
 ### Git Submodule Transition (Future)
 
-The `projects/` folder is being transitioned to use **Git submodules** instead of
-committed source. After the transition:
-- The `projects/` directory structure remains; each project becomes a separate Git repository.
+Example projects under `organizations/Local-Core/example-*/` may be transitioned to
+use **Git submodules**. After the transition:
+- The `organizations/Local-Core/example-*/` directories remain as mount points.
 - Project source code is **not** committed to this monorepo; it is pulled via submodule.
-- This keeps the monorepo lean while allowing projects to grow independently.
 - Local setup (`make setup`) will handle submodule initialization and updates.
 - Caller workflows (`.github/workflows/`) are still distributed by `self-update-local`.
 
@@ -53,8 +52,8 @@ committed source. After the transition:
 ## Project Structure Convention
 
 ```
-projects/
-└── <project-name>/
+organizations/Local-Core/
+└── example-<name>/
     ├── src/               # Source code (language-specific layout)
     ├── tests/             # Test code (language-specific layout)
     ├── repo.env           # Repository-level vars: LANGUAGE, LANGUAGE_VERSION, PROJECT_DIR
@@ -81,10 +80,10 @@ variables (`vars.*`) when running locally with Act:
 # Repository-level variables that simulate GitHub repository vars (vars.*) in Act.
 LANGUAGE=<lang>
 LANGUAGE_VERSION=<version>
-PROJECT_DIR=projects/<project>
+PROJECT_DIR=organizations/Local-Core/example-<name>
 ```
 
-Act loads this file via `--var-file projects/<project>/repo.env`. Makefile targets
+Act loads this file via `--var-file organizations/Local-Core/<project>/repo.env`. Makefile targets
 do this automatically. See the `Makefile` for reference.
 
 ---
@@ -151,8 +150,8 @@ push to `main` or pull request. Add a new job entry here when onboarding a proje
 
 | Artifact | Pattern | Example |
 |---|---|---|
-| Project directory | `projects/<technology>` or `projects/<app-name>` | `projects/dotnet` |
-| `repo.env` | `projects/<project>/repo.env` | `projects/dotnet/repo.env` |
+| Project directory | `organizations/Local-Core/example-<technology>` | `organizations/Local-Core/example-dotnet` |
+| `repo.env` | `organizations/Local-Core/<project>/repo.env` | `organizations/Local-Core/example-dotnet/repo.env` |
 | Caller files | `local-<workflow>.yml` | `local-deploy-dev.yml` |
 | CI matrix job | matches project directory name | `dotnet:`, `java:` |
 

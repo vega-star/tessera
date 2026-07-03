@@ -1,0 +1,8 @@
+# Permit reusable and example projects to be included in the source
+
+!reusable-*
+!example-*
+
+# List and prevent cloned repositories from being included in the source
+
+dotnet-medium
