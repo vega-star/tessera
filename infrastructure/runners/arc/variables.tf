@@ -53,13 +53,13 @@ variable "runner_pools" {
   }))
   default = {
     "arc-runner-set" = {
-      runner_scale_set_name = "panoptes-arc"
+      runner_scale_set_name = "tessera-arc"
     }
   }
 }
 
 variable "github_config_url" {
-  description = "GitHub repository or organisation URL to register runners against (e.g. https://github.com/vega-star/panoptes)."
+  description = "GitHub repository or organisation URL to register runners against (e.g. https://github.com/vega-star/tessera)."
   type        = string
 }
 

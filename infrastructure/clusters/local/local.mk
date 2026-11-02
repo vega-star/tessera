@@ -3,7 +3,7 @@
 TF ?= terraform
 TFVARS ?= .tfvars
 WORKSPACE ?= default
-CLUSTER_NAME ?= panoptes-local
+CLUSTER_NAME ?= tessera-local
 KUBE_CONTEXT ?= kind-$(CLUSTER_NAME)
 KUBECONFIG ?= $(CURDIR)/.kube/config
 
@@ -18,7 +18,7 @@ help:
 	@echo "  make output            Show Terraform outputs"
 	@echo "  make status            Show cluster nodes and Helm releases"
 	@echo "  make pods              Show all pods in the cluster"
-	@echo "  make services          Show services in the panoptes namespace"
+	@echo "  make services          Show services in the tessera namespace"
 	@echo "  make cluster-delete    Delete the kind cluster manually"
 
 init:
@@ -47,7 +47,7 @@ pods:
 	kubectl --kubeconfig $(KUBECONFIG) --context $(KUBE_CONTEXT) get pods -A
 
 services:
-	kubectl --kubeconfig $(KUBECONFIG) --context $(KUBE_CONTEXT) -n panoptes get svc
+	kubectl --kubeconfig $(KUBECONFIG) --context $(KUBE_CONTEXT) -n tessera get svc
 
 cluster-delete:
 	kind delete cluster --name $(CLUSTER_NAME)

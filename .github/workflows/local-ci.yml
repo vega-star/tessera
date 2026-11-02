@@ -1,0 +1,173 @@
+name: Reusable CI
+description: Build, test, and scan a service project.
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        required: true
+        type: string
+      language-version:
+        required: true
+        type: string
+      project-dir:
+        description: Path to the project root directory (relative to workspace). Useful when running on a monorepo.
+        required: true
+        type: string
+        default: .
+      sonar-scan:
+        description: Whether to run SonarQube scans (optional, defaults to true)
+        required: false
+        type: boolean
+        default: true
+      snyk-scan:
+        description: Whether to run Snyk security scans (optional, defaults to true)
+        required: false
+        type: boolean
+        default: true
+    outputs:
+      artifact-name:
+        description: Name of the build artifact
+        value: ${{ jobs.build.outputs.artifact-name }}
+      project-key:
+        description: Derived project key (basename of project-dir)
+        value: ${{ jobs.build.outputs.project-key }}
+    secrets:
+      SONAR_TOKEN:
+        description: SonarQube API token (required when sonar-scan is true)
+        required: false
+      SNYK_TOKEN:
+        description: Snyk API token (required when snyk-scan is true)
+        required: false
+
+jobs:
+  code-scan:
+    name: Code Scan
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.project-dir }}
+    outputs:
+      project-key: ${{ steps.project-key.outputs.key }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            ${{ inputs.project-dir }}
+            organizations/Local-Actions
+          sparse-checkout-cone-mode: true
+
+      - name: Derive project key
+        id: project-key
+        shell: bash
+        run: |
+          KEY="$(basename '${{ inputs.project-dir }}')"
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          echo "Derived project key: $KEY"
+          if [ -z "$KEY" ]; then
+            echo "Error: Derived project key is empty. Check the project-dir input."
+            exit 1
+          fi
+
+      - name: Validate environment
+        shell: bash
+        run: |
+          echo "Validating environment variables..."
+          echo "SonarQube URL: ${{ env.SONAR_HOST_URL }}:${{ env.SONAR_HOST_PORT }}"
+
+      - name: Derive Java binaries path
+        id: java-binaries
+        shell: bash
+        run: |
+          if [ "${{ inputs.language }}" = "java" ]; then
+            echo "path=target/classes" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Derive Java libraries path
+        id: java-libraries
+        shell: bash
+        run: |
+          if [ "${{ inputs.language }}" = "java" ]; then
+            echo "path=target/dependency" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Derive coverage report path
+        id: coverage-report
+        shell: bash
+        run: |
+          if [ "${{ inputs.language }}" = "java" ]; then
+            echo "path=${{ inputs.project-dir }}/target/site/jacoco/jacoco.xml" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Snyk Init
+        if: inputs.snyk-scan == true
+        uses: ./organizations/Local-Actions/snyk-init
+        with:
+          snyk_token: ${{ secrets.SNYK_TOKEN }}
+
+      - name: Snyk SAST
+        if: inputs.snyk-scan == true
+        uses: ./organizations/Local-Actions/snyk-sast
+        with:
+          project_dir: ${{ inputs.project-dir }}
+
+      - name: SonarQube Init
+        id: sonar-init
+        if: inputs.sonar-scan == true
+        uses: ./organizations/Local-Actions/sonarqube-init
+        with:
+          sonar_host_url: ${{ env.SONAR_HOST_URL }}:${{ env.SONAR_HOST_PORT }}
+          sonar_token: ${{ secrets.SONAR_TOKEN }}
+          project_key: ${{ steps.project-key.outputs.key }}
+          project_name: ${{ steps.project-key.outputs.key }}
+
+      - name: SonarQube Quality Gate
+        id: sonar-quality-gate
+        if: inputs.sonar-scan == true
+        uses: ./organizations/Local-Actions/sonarqube-ql
+        with:
+          sonar_host_url: ${{ env.SONAR_HOST_URL }}:${{ env.SONAR_HOST_PORT }}
+          sonar_token: ${{ secrets.SONAR_TOKEN }}
+          project_dir: ${{ inputs.project-dir }}
+          project_key: ${{ steps.project-key.outputs.key }}
+          project_name: ${{ steps.project-key.outputs.key }}
+          sources: src/
+          coverage_report: ${{ steps.coverage-report.outputs.path }}
+          java_binaries: ${{ steps.java-binaries.outputs.path }}
+          java_libraries: ${{ steps.java-libraries.outputs.path }}
+
+  build:
+    name: Build ${{ inputs.language }} ${{ inputs.language-version }}
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-name: ${{ steps.modular-build.outputs['artifact-name'] }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            ${{ inputs.project-dir }}
+            organizations
+          sparse-checkout-cone-mode: true
+
+      - name: Modular Build
+        id: modular-build
+        uses: ./organizations/Local-Actions/modular-build
+        with:
+          language: ${{ inputs.language }}
+          language-version: ${{ inputs.language-version }}
+          project-dir: ${{ inputs.project-dir }}

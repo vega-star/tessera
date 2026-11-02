@@ -4,22 +4,22 @@ COMPOSE ?= docker compose
 COMPOSE_FILE ?= docker-compose.yml
 SHELL := /bin/bash
 
-RUNNER_IMAGE ?= panoptes/general-runner:1.0
+RUNNER_IMAGE ?= tessera/general-runner:1.0
 
-ARC_RUNNER_IMAGE  ?= panoptes/arc-runner:1.0
+ARC_RUNNER_IMAGE  ?= tessera/arc-runner:1.0
 ARC_RUNNER_DOCKERFILE ?= infrastructure/images/arc_runner.dockerfile
 
 # Self-hosted runner
-RUNNER_IMAGE_SH   ?= panoptes/self-hosted-runner:1.0
+RUNNER_IMAGE_SH   ?= tessera/self-hosted-runner:1.0
 RUNNER_DOCKERFILE ?= infrastructure/runners/self-host/runner.dockerfile
 RUNNER_VERSION    ?= 2.334.0
 RUNNER_SHA256     ?= 048024cd2c848eb6f14d5646d56c13a4def2ae7ee3ad12122bee960c56f3d271
-RUNNER_CONTAINER  ?= panoptes-runner
-GITHUB_URL        ?= https://github.com/vega-star/panoptes
-RUNNER_NAME       ?= panoptes-local
-RUNNER_LABELS     ?= self-hosted,linux,panoptes
+RUNNER_CONTAINER  ?= tessera-runner
+GITHUB_URL        ?= https://github.com/vega-star/tessera
+RUNNER_NAME       ?= tessera-local
+RUNNER_LABELS     ?= self-hosted,linux,tessera
 
-MATRIX_WORKFLOW ?= .act/local-matrix-build.yml
+MATRIX_WORKFLOW ?= .github/workflows/matrix-build.yml
 DOTNET_WORKFLOW ?= projects/dotnet/.github/workflows/local-deploy-dev.yml
 PYTHON_WORKFLOW ?= projects/python/.github/workflows/local-deploy-dev.yml
 JAVA_WORKFLOW   ?= projects/java/.github/workflows/local-deploy-dev.yml
@@ -44,12 +44,12 @@ ARC_MAKEFILE ?= arc.mk
 	clean clean-all setup
 
 help:
-	@echo "Panoptes local CI helpers"
+	@echo "Tessera local CI helpers"
 	@echo ""
 	@echo "Image targets"
 	@echo "  make build                Build all images via Compose"
 	@echo "  make rebuild              Rebuild all images without cache"
-	@echo "  make arc-runner-build     Build the ARC runner image (panoptes/arc-runner:1.0)"
+	@echo "  make arc-runner-build     Build the ARC runner image (tessera/arc-runner:1.0)"
 	@echo "  make arc-runner-rebuild   Rebuild the ARC runner image without cache"
 	@echo "  make image-shell          Open a shell in the runner image"
 	@echo "  make image-remove         Remove runner image from local Docker"
@@ -61,7 +61,7 @@ help:
 	@echo "  make sonar-logs           Tail SonarQube container logs"
 	@echo ""
 	@echo "Self-hosted runner targets"
-	@echo "  make runner-build       Build the self-hosted runner image (requires panoptes/general-runner:1.0)"
+	@echo "  make runner-build       Build the self-hosted runner image (requires tessera/general-runner:1.0)"
 	@echo "  make runner-rebuild     Rebuild the self-hosted runner image without cache"
 	@echo "  make runner-start       Register and start the runner (requires RUNNER_TOKEN=<token>)"
 	@echo "                          GITHUB_URL controls scope: org URL → org token, repo URL → repo token"
@@ -98,7 +98,7 @@ help:
 	@echo "  make output           Show local Terraform outputs"
 	@echo "  make status           Show local cluster nodes and Helm releases"
 	@echo "  make pods             Show local cluster pods"
-	@echo "  make services         Show local panoptes services"
+	@echo "  make services         Show local tessera services"
 	@echo "  make cluster-delete   Delete local kind cluster"
 	@echo ""
 	@echo "ARC targets (Actions Runner Controller)"
@@ -120,7 +120,7 @@ help:
 	@echo "  make arc-logs             Tail controller logs (running pod only)"
 	@echo "  make arc-validate         Validate GitHub App auth, scale set, and listener health"
 	@echo "  Runner image"
-	@echo "  make arc-runner-build     Build the ARC runner image (panoptes/arc-runner:1.0)"
+	@echo "  make arc-runner-build     Build the ARC runner image (tessera/arc-runner:1.0)"
 	@echo "  make arc-runner-rebuild   Rebuild the ARC runner image without cache"
 	@echo ""
 	@echo "Utility"

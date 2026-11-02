@@ -1,17 +1,21 @@
-# Python Sample
+# Exemplo Python
 
-Minimal Python sample used by the Panoptes monorepo CI.
+**Idioma:** Português (Brasil) | [English](README.en.md)
 
-## Local commands
+Projeto Python mínimo usado pelo pipeline de CI do Tessera.
 
-```bash
-python -m pip install -e .
-python -m pip install pytest
+## Build e testes locais
+
+```sh
+python3 -m pip install -e .
+python3 -m pip install pytest
 pytest -q
 ```
 
-## Run workflow with Act
+## Executar o workflow com Act
 
-```bash
-act push -W projects/python/workflows/build.yml
+```sh
+act workflow_dispatch \
+  -W projects/python/.github/workflows/local-deploy-dev.yml \
+  --var-file projects/python/repo.env
 ```

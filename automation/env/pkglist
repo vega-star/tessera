@@ -1,4 +1,4 @@
-# Panoptes host dependency manifest
+# Tessera host dependency manifest
 # Format: name|min_version|required|description
 #
 # "required" is "y" for tools the host must have before any make target can run,

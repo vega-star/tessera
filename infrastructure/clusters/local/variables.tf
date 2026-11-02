@@ -6,7 +6,7 @@ variable "project_key" {
 variable "namespace" {
   description = "Kubernetes namespace for the workload."
   type        = string
-  default     = "panoptes"
+  default     = "tessera"
 }
 
 variable "release_name" {
@@ -27,7 +27,7 @@ variable "image_tag" {
 variable "cluster_name" {
   description = "Name of the local kind cluster."
   type        = string
-  default     = "panoptes-local"
+  default     = "tessera-local"
 }
 
 variable "host_port" {
@@ -43,7 +43,7 @@ variable "node_port" {
 variable "chart_path" {
   description = "Path to the Helm chart in this repository."
   type        = string
-  default     = "../chart"
+  default     = "../../chart"
 }
 
 variable "kubeconfig_path" {
@@ -67,11 +67,11 @@ variable "cluster_image_build_enabled" {
 variable "cluster_image_dockerfile" {
   description = "Path to Dockerfile used to build the custom kind node image."
   type        = string
-  default     = "../images/cluster/Dockerfile"
+  default     = "../../images/local_cluster.dockerfile"
 }
 
 variable "cluster_image_context" {
   description = "Build context path for the custom kind node image."
   type        = string
-  default     = "../images/cluster"
+  default     = "../../images"
 }

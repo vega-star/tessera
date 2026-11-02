@@ -1,6 +1,6 @@
 # Speckit: Local-Automation — Platform Automation Workflows
 
-This organization is the **DevOps operations toolkit** for the Panoptes platform. It contains workflows that manage the organisation's infrastructure and tooling at an administrative level — repository lifecycle, team management, board updates, and bulk configuration changes. These workflows are **unrelated to product CI/CD pipelines** and are not accessible to developers or non-authorised personnel.
+This organization is the **DevOps operations toolkit** for the Tessera platform. It contains workflows that manage the organisation's infrastructure and tooling at an administrative level — repository lifecycle, team management, board updates, and bulk configuration changes. These workflows are **unrelated to product CI/CD pipelines** and are not accessible to developers or non-authorised personnel.
 
 ---
 
@@ -53,7 +53,7 @@ See [manage-repos/README.md](./manage-repos/README.md) for full wiring details.
 
 ## Conventions
 
-- **`[ENT]` placeholder** — every hardcoded enterprise-specific value (org name, team slug, AWS region, etc.) must be wrapped in `[ENT]`/`[ent]` so the `ORGANIZATION_OWNER` agent can substitute them during deployment.
+- **`[ENT]` placeholder** — every hardcoded enterprise-specific value (org name, team slug, AWS region, etc.) must be wrapped in `[ENT]`/`[ent]`. The `DEVOPS_ENGINEER` agent audits these values and only replaces them after the user confirms the target values; `PROJECT_MAINTAINER` verifies repository-wide consistency.
 - **Workflow dispatch only** — automation workflows must never trigger automatically on `push` or `pull_request`. Every workflow should require an explicit `workflow_dispatch` with well-typed inputs.
 - **Audit trail** — use `run-name:` and job summaries to make every execution clearly traceable in the Actions log.
 - **No inline secrets** — all tokens must come from environment-level secrets or a GitHub App. Never hardcode credentials or pass them as plain inputs.

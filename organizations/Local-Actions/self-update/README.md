@@ -1,5 +1,12 @@
 # Self Update
 
-Intended to be used directly on GitHub Enterprise environment. Does **not** work locally and require adjustments to each enterprise. e.g.: [ENT] as Entity name, [ORG] as Organization name, [REPO] as Repository name, etc.
+**Idioma:** Português (Brasil) | [English](README.en.md)
 
-Also requires a configured GitHub App with permissions to read and write on the repository, and to create and manage workflow runs. The app's private key should be stored as a secret in the organization/enterprise level, and its token should be passed as an input to the workflow (still as secret).
+Action destinada a um ambiente GitHub Enterprise. Ela não funciona localmente
+sem ajustes para cada empresa, como a substituição de `[ENT]` pelo nome da
+entidade, `[ORG]` pela organização e `[REPO]` pelo repositório.
+
+Também requer um GitHub App configurado com permissões para ler e gravar no
+repositório e criar e gerenciar execuções de workflows. Armazene a chave
+privada do App como secret no nível da organização ou enterprise e passe o
+token à action como secret.

@@ -1,173 +1,140 @@
 # Speckit: Add a New Project
 
-Use this speckit when onboarding a new locally-hosted project into the Panoptes
-monorepo. Follow every step in order. Replace `<project>` with the project name
-and `<lang>` with the technology (`dotnet`, `java`, or `python`).
+Use this guide to add a sample project to the Tessera monorepo. Follow the
+existing project layout and confirm each referenced path exists before wiring
+it into CI.
 
----
+## Current project conventions
 
-## Prerequisites
+Each supported sample is under `projects/<project>/` and has:
 
-- The target technology is already supported (composite actions exist under
-  `organizations/Local-Actions/build-<lang>/`).
-- If the technology is new, ask the **DEVOPS_ENGINEER** to add the `organizations/Local-Actions/`
-  entry and update the relevant reusable workflow in `organizations/Local-Core/reusable-workflows/` first.
+- `repo.env` containing `LANGUAGE`, `LANGUAGE_VERSION`, and `PROJECT_DIR`.
+- A project-specific `.github/workflows/` directory with copies of the three
+  canonical caller workflows.
+- Source, tests, and the language's build metadata.
 
----
+The current samples are .NET (`projects/dotnet`), Java (`projects/java` and
+`projects/java-medium`), and Python (`projects/python`). Their build actions
+are in `organizations/Local-Actions/build-<language>/`.
 
-## Step 1 — Scaffold the project directory
+## Step 1 — Create the project layout
 
-Create the standard project layout under `projects/<project>/`:
+Use the layout appropriate to the language:
 
 **Python**
-```
+
+```text
 projects/<project>/
-├── .github/
-│   └── workflows/      ← directory only, callers added in Step 3
-├── src/
-│   └── <package>/
-│       └── __init__.py
+├── .github/workflows/
+├── src/<package>/
 ├── tests/
-│   └── test_<package>.py
-├── repo.env            ← repository-level variables (Step 2)
+├── repo.env
 └── pyproject.toml
 ```
 
+The existing Python sample uses `src/tessera_py/`.
+
 **Java**
-```
+
+```text
 projects/<project>/
-├── .github/
-│   └── workflows/
-├── src/
-│   ├── main/java/io/panoptes/
-│   └── test/java/io/panoptes/
+├── .github/workflows/
+├── src/main/java/io/<namespace>/
+├── src/test/java/io/<namespace>/
 ├── repo.env
 └── pom.xml
 ```
 
+The Tessera samples use the package `io.tessera`.
+
 **.NET**
-```
+
+```text
 projects/<project>/
-├── .github/
-│   └── workflows/
-├── src/<ProjectName>/
-│   ├── <ProjectName>.csproj
-│   └── Program.cs
-├── tests/<ProjectName>.Tests/
-│   └── <ProjectName>.Tests.csproj
+├── .github/workflows/
+├── src/<ProjectName>/<ProjectName>.csproj
+├── tests/<ProjectName>.Tests/<ProjectName>.Tests.csproj
 ├── repo.env
 └── <ProjectName>.sln
 ```
 
----
+The .NET build action discovers exactly one `.sln` file under the project
+directory. Keep the solution and all referenced projects inside that directory.
 
-## Step 2 — Create `repo.env`
-
-Every project must have a `repo.env` at its root. This file simulates GitHub
-repository variables (`vars.*`) when running locally with Act.
+## Step 2 — Add `repo.env`
 
 ```env
-# Repository-level variables that simulate GitHub repository vars (vars.*) in Act.
-# Loaded via --var-file when running with Act. See Makefile targets.
-
-LANGUAGE=<lang>
+LANGUAGE=<language>
 LANGUAGE_VERSION=<version>
 PROJECT_DIR=projects/<project>
 ```
 
-Examples by language:
+Use a version supported by the corresponding build action. Current examples:
 
-| Language | `LANGUAGE` | `LANGUAGE_VERSION` |
+| Language | `LANGUAGE` | Example version |
 |---|---|---|
-| .NET | `dotnet` | `8.0` |
+| .NET | `dotnet` | `8.0.x` |
 | Java | `java` | `21` |
 | Python | `python` | `3.12` |
 
----
+## Step 3 — Add the caller workflows
 
-## Step 3 — Copy caller workflows into the project
-
-Projects receive generic caller workflows from
-`organizations/Local-Core/reusable-callers/.github/workflows/`. Copy each caller
-into the project's `.github/workflows/` directory:
+Copy all canonical caller files from
+`organizations/Local-Core/reusable-callers/.github/workflows/` into
+`projects/<project>/.github/workflows/`:
 
 ```sh
 mkdir -p projects/<project>/.github/workflows
-
-for f in organizations/Local-Core/reusable-callers/.github/workflows/*.yml; do
-  cp "$f" "projects/<project>/.github/workflows/$(basename $f)"
-done
+cp organizations/Local-Core/reusable-callers/.github/workflows/*.yml \
+  projects/<project>/.github/workflows/
 ```
 
-Verify the files are present:
-```sh
-ls projects/<project>/.github/workflows/
-# Expected: local-deploy-dev.yml  local-deploy-release.yml  local-self-update.yml
-```
+The expected files are `local-deploy-dev.yml`, `local-deploy-release.yml`, and
+`local-self-update.yml`. Use copies, not symlinks; `self-update-local` keeps
+project copies in sync.
 
-> These copies are kept in sync automatically by `self-update-local` whenever
-> a canonical caller is updated. See `organizations/Local-Actions/self-update-local/`.
+## Step 4 — Register the project in the matrix
 
----
-
-## Step 4 — Register in the monorepo CI matrix
-
-Add a new entry to the matrix in `.github/workflows/matrix-build/action.yml`:
+Add an entry to the `include` list in
+`.github/workflows/matrix-build.yml`:
 
 ```yaml
-          - language: <lang>
-            language_version: "<version>"
-            project_dir: projects/<project>
+          - language: <language>
+            language-version: "<version>"
+            project-dir: projects/<project>
 ```
 
-For **.NET**, also include:
-```yaml
-            dotnet_project_path: src/<ProjectName>/<ProjectName>.csproj
-            dotnet_test_project_path: tests/<ProjectName>.Tests/<ProjectName>.Tests.csproj
-```
-
----
+The matrix calls
+`.github/workflows/local-ci.yml`.
+Use the existing hyphenated input names exactly. The .NET action resolves the
+solution itself; do not add unused project-path overrides.
 
 ## Step 5 — Add Makefile targets
 
-Add per-project `make` targets so developers can run the project workflow in
-isolation. Open the root `Makefile` and add:
+Follow the existing project targets in the root `Makefile`. Add the workflow
+path variable, run target, dry-run target, and `.PHONY` entries. Every target
+must invoke the project's `local-deploy-dev.yml` and load its `repo.env`.
 
-```makefile
-<PROJECT>_WORKFLOW ?= projects/<project>/.github/workflows/local-deploy-dev.yml
+## Step 6 — Validate the project
 
-<project>:
-	$(ACT) push -W $(<PROJECT>_WORKFLOW) --var-file projects/<project>/repo.env
-
-<project>-dry:
-	$(ACT) push -W $(<PROJECT>_WORKFLOW) --var-file projects/<project>/repo.env -n
-```
-
----
-
-## Step 6 — Verify locally with Act
-
-Run the new project workflow in isolation:
+Run the language build and tests, then exercise the workflow:
 
 ```sh
-# Via Makefile target (after Step 5)
-make <project>
-
-# Or directly with act
-act push -W projects/<project>/.github/workflows/local-deploy-dev.yml \
-         --var-file projects/<project>/repo.env
+make matrix
+act workflow_dispatch \
+  -W projects/<project>/.github/workflows/local-deploy-dev.yml \
+  --var-file projects/<project>/repo.env
 ```
 
-Confirm the job succeeds and the build artifact appears under `.outputs/`.
-
----
+Confirm the expected build artifact is created under `.outputs/`. Do not
+silently skip a failed build or workflow step.
 
 ## Checklist
 
-- [ ] Project directory scaffolded under `projects/<project>/`
-- [ ] `projects/<project>/repo.env` created with `LANGUAGE`, `LANGUAGE_VERSION`, `PROJECT_DIR`
-- [ ] `projects/<project>/.github/workflows/` contains all three `local-*.yml` callers
-- [ ] New entry added to the matrix in `.github/workflows/matrix-build/action.yml`
-- [ ] Makefile targets added for the new project
-- [ ] Local Act run passes and artifact is present in `.outputs/`
-
+- [ ] Source, tests, and build metadata are inside `projects/<project>/`.
+- [ ] `repo.env` has the correct language, version, and project directory.
+- [ ] All three caller files are present and match the canonical templates.
+- [ ] The project is included in `.github/workflows/matrix-build.yml`.
+- [ ] Makefile targets and `.PHONY` entries are wired to existing paths.
+- [ ] The project builds and tests pass.
+- [ ] The local Act workflow succeeds and produces its artifact.

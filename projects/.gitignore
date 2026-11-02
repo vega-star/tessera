@@ -6,4 +6,10 @@
 *-heavy/
 *-medium/
 
+# Keep the public-facing Java sample documentation available.
+!java-medium/
+java-medium/*
+!java-medium/README.en.md
+!java-medium/README.md
+
 # Add specific projects/prefixes here if needed

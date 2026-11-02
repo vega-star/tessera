@@ -1,81 +1,77 @@
 # manage-repos
 
-Terraform-backed GitHub Actions workflows for provisioning repositories inside a GitHub organisation.
-A **GitHub App** authenticates all Terraform operations — no personal access tokens are written to state.
+**Idioma:** Português (Brasil) | [English](README.en.md)
 
----
+Workflows do GitHub Actions para criar e administrar repositórios de uma
+organização GitHub usando Terraform. Todas as operações Terraform são
+autenticadas por um **GitHub App**; tokens pessoais não são gravados no estado.
 
-## How it works
+## Funcionamento
 
-```
+```text
 workflow_dispatch
   └── create-repo.yml / destroy-repo.yml
-        ├── actions/create-github-app-token   (target org)
-        ├── actions/create-github-app-token   ([ENT]-Core — to read reusable-callers)
-        ├── Terraform init / workspace select
+        ├── actions/create-github-app-token   (organização de destino)
+        ├── actions/create-github-app-token   ([ENT]-Core — leitura dos callers)
+        ├── Terraform init / seleção do workspace
         └── Terraform apply / destroy
               ├── github_repository
               ├── github_branch_default
-              ├── github_repository_file  (CODEOWNERS, workflows, Helm chart)
+              ├── github_repository_file  (CODEOWNERS, workflows, chart Helm)
               ├── github_repository_environment  (DEV / HML / PRD)
-              ├── github_repository_ruleset  (branch push protection + CodeQL)
+              ├── github_repository_ruleset  (proteção de branch e CodeQL)
               └── github_actions_variable  (LANGUAGE, LANGUAGE_VERSION, IMAGE_NAME, AWS_REGION)
 ```
 
----
+## Convenção de placeholders `[ENT]`
 
-## [ENT] placeholder convention
+Os campos `[ENT]` e `[ent]` são específicos de cada empresa e precisam ser
+substituídos antes da implantação em uma organização real. Os valores abaixo
+ainda não usam a convenção e precisam ser revisados:
 
-Fields marked `[ENT]` / `[ent]` are **enterprise-specific** and must be replaced before deploying to a
-real organisation.  The table below lists every value in this module that is **not yet** wrapped in
-the `[ENT]` / `[ent]` convention — i.e. hardcoded strings that carry an organisation-level meaning.
+| Valor | Tipo | Referências | Localizações |
+|---|---|---:|---|
+| `vega-star` | Organização GitHub / autoria | **2** | `.github/workflows/create-repo.yml:3`, `.github/workflows/destroy-repo.yml:3` |
+| `devops-team` | Slug de equipe GitHub (CODEOWNERS) | **2** | `src/main.tf:27` (×2 na mesma string `content`) |
+| `sandbox-approvers` | Slug de equipe GitHub (revisores HML) | **1** | `src/terraform.tfvars:11` |
+| `sandbox-change-enablers` | Slug de equipe GitHub (revisores PRD) | **1** | `src/terraform.tfvars:12` |
+| `us-east-1` | Região AWS | **2** | `src/variables.tf:117` (padrão), `src/terraform.tfvars:7` |
+| `reusable-callers` | Nome do repositório de callers | **2** | `src/variables.tf:43` (padrão), `src/terraform.tfvars:9` |
 
-| Value | Kind | Refs | Locations |
-|---|---|:---:|---|
-| `vega-star` | GitHub org / author | **2** | `.github/workflows/create-repo.yml:3`, `.github/workflows/destroy-repo.yml:3` |
-| `devops-team` | GitHub team slug (CODEOWNERS) | **2** | `src/main.tf:27` (×2 within same `content` string) |
-| `sandbox-approvers` | GitHub team slug (HML reviewers) | **1** | `src/terraform.tfvars:11` |
-| `sandbox-change-enablers` | GitHub team slug (PRD reviewers) | **1** | `src/terraform.tfvars:12` |
-| `us-east-1` | AWS region | **2** | `src/variables.tf:117` (default), `src/terraform.tfvars:7` |
-| `reusable-callers` | Callers repository name | **2** | `src/variables.tf:43` (default), `src/terraform.tfvars:9` |
+**Total de referências sem placeholder: 10**
 
-**Total unhighlighted references: 10**
+### Campos que já usam `[ENT]` / `[ent]`
 
-### Fields already using `[ENT]` / `[ent]`
-
-These are correctly marked and will be visible as replacement targets:
-
-| Placeholder | Locations |
+| Placeholder | Localizações |
 |---|---|
-| `[ENT]-Sandbox` | `create-repo.yml` (choice input), `terraform.tfvars` (`github_owner`) |
-| `[ENT]-Core` | `create-repo.yml` (choice input + step), `destroy-repo.yml` (choice input + step), `terraform.tfvars` (`callers_repo_owner`), `variables.tf` (default `callers_repo_owner`) |
-| `[ENT]-Actions` | `create-repo.yml` (choice input), `destroy-repo.yml` (choice input) |
-| `[ent]-java-api` | `create-repo.yml` (`repository_name` description), `destroy-repo.yml` (`repository_name` description) |
+| `[ENT]-Sandbox` | `create-repo.yml` (opção de entrada), `terraform.tfvars` (`github_owner`) |
+| `[ENT]-Core` | `create-repo.yml` e `destroy-repo.yml` (opção e etapa), `terraform.tfvars` (`callers_repo_owner`), `variables.tf` (padrão) |
+| `[ENT]-Actions` | `create-repo.yml` e `destroy-repo.yml` (opção de entrada) |
+| `[ent]-java-api` | `create-repo.yml` e `destroy-repo.yml` (descrição de `repository_name`) |
 
----
+Não invente valores de organização ou equipe. Confirme os valores com a equipe
+responsável antes de substituir placeholders.
 
-## Required secrets
+## Secrets necessários
 
-| Secret | Purpose |
+| Secret | Finalidade |
 |---|---|
-| `GH_APP_ID` | GitHub App client-id |
-| `GH_APP_PRIVATE_KEY` | GitHub App private-key PEM |
-| `AWS_ROLE_ARN` | IAM role assumed via OIDC to access the S3 state backend |
+| `GH_APP_ID` | ID do GitHub App |
+| `GH_APP_PRIVATE_KEY` | Chave privada PEM do GitHub App |
+| `AWS_ROLE_ARN` | Role assumida via OIDC para acessar o backend S3 |
 
----
+## Variáveis necessárias no repositório
 
-## Required variables (repo-level)
-
-| Variable | Default | Notes |
+| Variável | Padrão | Observações |
 |---|---|---|
-| `TF_VERSION` | `1.3.9` | Terraform CLI version to install |
-| `TF_STATE_BUCKET` | — | S3 bucket that holds all Terraform state files |
-| `TF_STATE_REGION` | — | AWS region of the S3 bucket and DynamoDB table |
-| `TF_STATE_LOCK_TABLE` | — | DynamoDB table used for state locking (`LockID` partition key) |
+| `TF_VERSION` | `1.3.9` | Versão do Terraform CLI |
+| `TF_STATE_BUCKET` | — | Bucket S3 para o estado Terraform |
+| `TF_STATE_REGION` | — | Região AWS do bucket S3 e da tabela DynamoDB |
+| `TF_STATE_LOCK_TABLE` | — | Tabela DynamoDB de lock (partition key `LockID`) |
 
-### State backend layout
+### Estrutura do backend de estado
 
-```
+```text
 s3://<TF_STATE_BUCKET>/
   manage-repos/
     [ENT]-Sandbox/
@@ -87,12 +83,14 @@ s3://<TF_STATE_BUCKET>/
       runner-images/terraform.tfstate
 ```
 
-Each `organization + repository_name` pair gets its own isolated state key.  
-Concurrent runs for different repos never contend on the same key or lock.
+Cada par `organization + repository_name` recebe uma chave de estado isolada.
+Execuções concorrentes de repositórios diferentes não disputam a mesma chave
+ou lock.
 
-### IAM role trust policy (OIDC)
+### Política de confiança OIDC da role IAM
 
-The role referenced by `AWS_ROLE_ARN` must trust the GitHub OIDC provider and grant the following S3/DynamoDB permissions scoped to the state bucket:
+A role em `AWS_ROLE_ARN` precisa confiar no provedor OIDC do GitHub e receber
+permissões S3/DynamoDB limitadas ao bucket e à tabela de estado:
 
 ```json
 {
@@ -109,30 +107,34 @@ The role referenced by `AWS_ROLE_ARN` must trust the GitHub OIDC provider and gr
 }
 ```
 
-### Scalability model
+### Escalabilidade
 
-The same root module and both workflows support any number of organisations and repositories without code changes:
+O mesmo módulo e os dois workflows atendem várias organizações e repositórios:
 
-- **Multi-org**: each `workflow_dispatch` run targets exactly one org via the `organization` input. Org is part of the S3 key, so states never collide even if two orgs share a repo name.
-- **Multi-repo batch**: trigger `create-repo.yml` multiple times in parallel from a wrapper workflow (using a `matrix` strategy or fan-out calls). The `concurrency` key is scoped to `github.ref_name`, which serialises runs on the same branch but allows parallel runs across branches or from different callers.
-- **Multi-team ownership**: CODEOWNERS and environment reviewers are driven by `reviewers_sandbox_approvers` / `reviewers_sandbox_change_enablers` variables, overrideable per run via `TF_VAR_*`.
+- **Várias organizações:** cada execução de `workflow_dispatch` seleciona uma
+  organização. A organização faz parte da chave S3, evitando colisões.
+- **Lotes de repositórios:** um workflow wrapper pode disparar várias execuções
+  em paralelo com `matrix` ou fan-out. A chave `concurrency` serializa
+  execuções na mesma branch.
+- **Várias equipes:** CODEOWNERS e revisores de ambiente são definidos pelas
+  variáveis `reviewers_sandbox_approvers` e
+  `reviewers_sandbox_change_enablers`, que podem ser substituídas por
+  `TF_VAR_*`.
 
----
+## Entradas (`workflow_dispatch`)
 
-## Inputs (`workflow_dispatch`)
+### `create-repo.yml`
 
-### create-repo.yml
-
-| Input | Required | Description |
+| Entrada | Obrigatória | Descrição |
 |---|---|---|
-| `organization` | yes | Target GitHub organisation (choice: `[ENT]-Sandbox`, `[ENT]-Core`, `[ENT]-Actions`) |
-| `repository_name` | yes | Name for the new repository |
-| `language` | yes | `dotnet` · `node` · `java` · `python` |
-| `language_version` | yes | e.g. `21`, `8.0`, `20`, `3.12` |
+| `organization` | Sim | Organização de destino: `[ENT]-Sandbox`, `[ENT]-Core` ou `[ENT]-Actions` |
+| `repository_name` | Sim | Nome do novo repositório |
+| `language` | Sim | `dotnet`, `node`, `java` ou `python` |
+| `language_version` | Sim | Ex.: `21`, `8.0`, `20` ou `3.12` |
 
-### destroy-repo.yml
+### `destroy-repo.yml`
 
-| Input | Required | Description |
+| Entrada | Obrigatória | Descrição |
 |---|---|---|
-| `organization` | yes | Organisation that owns the repository to destroy |
-| `repository_name` | yes | Name of the repository to destroy |
+| `organization` | Sim | Organização proprietária do repositório a remover |
+| `repository_name` | Sim | Nome do repositório a remover |

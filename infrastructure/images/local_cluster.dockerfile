@@ -15,5 +15,5 @@ RUN apt-get update \
        dnsutils \
     && rm -rf /var/lib/apt/lists/*
 
-LABEL org.opencontainers.image.title="panoptes-kind-node"
+LABEL org.opencontainers.image.title="tessera-kind-node"
 LABEL org.opencontainers.image.description="Custom kind node image for local EKS-like experiments"

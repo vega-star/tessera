@@ -1,7 +1,7 @@
-nameOverride: panoptes-app
+nameOverride: tessera-app
 
 image:
-  repository: panoptes/local-app
+  repository: tessera/local-app
   tag: latest
   pullPolicy: IfNotPresent
 

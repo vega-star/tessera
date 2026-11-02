@@ -7,7 +7,7 @@
 #
 # Required env vars:
 #   GITHUB_TOKEN  — PAT with read:packages scope
-#   KIND_CLUSTER  — kind cluster name (e.g. panoptes-local)
+#   KIND_CLUSTER  — kind cluster name (e.g. tessera-local)
 #
 # Arguments:
 #   $1  full image reference with tag  (e.g. ghcr.io/actions/gha-runner-scale-set-controller:0.9.3)

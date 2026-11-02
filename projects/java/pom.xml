@@ -3,10 +3,10 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>io.panoptes</groupId>
-  <artifactId>panoptes-java</artifactId>
+  <groupId>io.tessera</groupId>
+  <artifactId>tessera-java</artifactId>
   <version>0.1.0</version>
-  <name>panoptes-java</name>
+  <name>tessera-java</name>
 
   <properties>
     <maven.compiler.source>21</maven.compiler.source>

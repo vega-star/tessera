@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/general_runner.dockerfile
-    image: panoptes/general-runner:1.0
+    image: tessera/general-runner:1.0
     profiles:
       - build
     networks:
@@ -37,7 +37,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/arc_runner.dockerfile
-    image: panoptes/arc-runner:1.0
+    image: tessera/arc-runner:1.0
     profiles:
       - build
     networks:
@@ -51,7 +51,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/sonar_host.dockerfile
-    image: panoptes/sonar:latest
+    image: tessera/sonar:latest
     container_name: sonarqube
     ports:
       - "9000:9000"
@@ -80,14 +80,14 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/argocd.dockerfile
-    image: panoptes/argocd:latest
+    image: tessera/argocd:latest
     container_name: argocd
     ports:
       - "8080:8080"
     environment:
       KUBECONFIG: /home/argocd/.kube/config
     volumes:
-      - ./infrastructure/local/.kube/config:/home/argocd/.kube/config:ro
+      - ./infrastructure/clusters/local/.kube/config:/home/argocd/.kube/config:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     user: root
@@ -109,7 +109,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/images/owasp_zap.dockerfile
-    image: panoptes/zap-stable:latest
+    image: tessera/zap-stable:latest
     container_name: zap
     ports:
       - "8090:8090"
@@ -134,7 +134,7 @@ networks:
     external: true
 
   # kind's default bridge network — ArgoCD joins it to reach the control-plane
-  # container directly via its DNS name (panoptes-local-control-plane:6443).
+  # container directly via its DNS name (tessera-local-control-plane:6443).
   kind:
     name: kind
     external: true

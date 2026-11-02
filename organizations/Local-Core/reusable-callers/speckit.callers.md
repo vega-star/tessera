@@ -58,4 +58,4 @@ When running with Act, pass `--var-file projects/<project>/repo.env` to load the
 
 All caller files use the `local-` prefix to distinguish local-only workflows from their enterprise equivalents. This makes the scope obvious at a glance when inspecting a project's `.github/workflows/` directory.
 
-> **Do not** add orchestration logic to callers. A caller's only job is to invoke a reusable workflow with the correct inputs. All logic belongs in `organizations/Local-Core/reusable-workflows/` or deeper in `organizations/Local-Actions/`.
+> **Do not** add orchestration logic to callers. A caller's only job is to invoke a reusable workflow with the correct inputs. All workflow logic belongs in `.github/workflows/` or deeper in `organizations/Local-Actions/`.

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "panoptes-python"
+name = "tessera-python"
 version = "0.1.0"
-description = "Panoptes Python sample project"
+description = "Tessera Python sample project"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []

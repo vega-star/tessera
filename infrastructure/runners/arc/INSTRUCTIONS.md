@@ -1,103 +1,87 @@
 # ARC — Actions Runner Controller
 
-This directory manages ARC v2 (scale-set mode) deployments. A single shared
-Terraform module and one Makefile cover two independent deployment targets,
-selected via the `MODE` variable.
+**Idioma:** Português (Brasil) | [English](INSTRUCTIONS.en.md)
 
----
+Este diretório contém a configuração do ARC v2 (modo de conjuntos de escala).
+Um único módulo Terraform e o arquivo `arc.mk` atendem a dois destinos:
 
-## Local vs Enterprise — what is different
-
-| Concern | `MODE=local` | `MODE=enterprise` |
+| Configuração | Cluster | Arquivos |
 |---|---|---|
-| Target cluster | Local kind cluster (`make apply`) | Any cluster via kubeconfig — **can also target kind** |
-| tfvars file | `local/local.tfvars` (gitignored, fill from `local.tfvars.example`) | `enterprise/enterprise.tfvars` (gitignored, fill from `enterprise.tfvars.example`) |
-| Secrets file | `local/secrets.tfvars` (gitignored) | `enterprise/secrets.tfvars` (gitignored) |
-| Auth supported | PAT or GitHub App | PAT or GitHub App |
-| Controller image | Pre-loaded into kind by Make (auto-detected) | Pulled by in-cluster containerd |
-| Cluster pre-check | Validates kind cluster is up + kubeconfig | Validates kubeconfig file + `kubectl get nodes` |
-| Image pre-load | `arc-load-images` (kind auto-detected, skipped for non-kind) | Skipped automatically (non-kind context) |
+| `MODE=local` (padrão) | kind local | `local/local.tfvars` e `local/secrets.tfvars` |
+| `MODE=enterprise` | Qualquer cluster acessível via kubeconfig | `enterprise/enterprise.tfvars` e `enterprise/secrets.tfvars` |
 
-> **Both modes are functionally equivalent when targeting the same cluster.** `MODE=` is purely a config-directory selector. Enterprise mode can target the local kind cluster by setting `kubeconfig_path = "../../clusters/local/.kube/config"` and `kube_context = "kind-panoptes-local"` — image pre-loading will still be skipped since `_KIND_CLUSTER` is derived from `kube_context`. Use `MODE=local` for the full local setup experience including image pre-loading.
+As configurações locais usam os respectivos arquivos `.example`. Os arquivos
+com credenciais e valores específicos do ambiente não devem ser versionados.
 
-Everything else — the Terraform module, Helm charts, chart download, and all
-observability targets — is shared.
+## Estrutura
 
----
-
-## File layout
-
-```
+```text
 arc/
-├── arc.mk                       — unified Makefile (MODE=local|enterprise)
-├── main.tf                      — Helm provider + module call
-├── variables.tf / outputs.tf    — Terraform I/O
-├── module/                      — shared Terraform module
-│   ├── main.tf                  — helm_release resources
-│   ├── variables.tf
-│   └── outputs.tf
-├── local/                       — local-mode config
-│   ├── local.tfvars             — gitignored; copy from local.tfvars.example
-│   ├── local.tfvars.example     — local template (kind cluster, real project values)
-│   ├── secrets.tfvars           — gitignored PAT / App credentials for local mode
-│   ├── secrets.tfvars.example   — credentials template
+├── arc.mk
+├── main.tf, variables.tf, outputs.tf, versions.tf
+├── module/
+├── local/
+│   ├── local.tfvars.example
+│   ├── secrets.tfvars.example
 │   └── LOCAL_GUIDE.md
-├── enterprise/                  — enterprise-mode config
-│   ├── enterprise.tfvars        — gitignored; copy from enterprise.tfvars.example
-│   ├── enterprise.tfvars.example — enterprise template (any cluster)
-│   ├── secrets.tfvars           — gitignored PAT / App credentials for enterprise
-│   ├── secrets.tfvars.example   — credentials template
+├── enterprise/
+│   ├── enterprise.tfvars.example
+│   ├── secrets.tfvars.example
 │   └── ENTERPRISE_GUIDE.md
-├── charts/                      — cached .tgz files (gitignored, re-downloadable)
-└── scripts/                     — helper scripts (image pre-loading, ghcr auth)
+├── scripts/
+└── charts/              # cache gerado, ignorado pelo Git
 ```
 
-> **All `.tfvars` files are gitignored.** Copy from the `.example` file in the relevant subdirectory and fill in your values.
+Ambos os modos usam o mesmo módulo, charts e alvos de observabilidade. O modo
+local pré-carrega a imagem do controller no kind; o modo enterprise usa a
+imagem disponível no cluster.
 
-> **Secrets are always in `$(MODE)/secrets.tfvars`**, never at the root of `arc/`.
-> The Makefile resolves `SECRETS_TFVARS = $(MODE)/secrets.tfvars` automatically.
+## Iniciar ARC localmente
 
----
-
-## Managing both modes
-
-The two modes share one Terraform root (`arc/`). Terraform workspaces keep
-their state separate:
-
-| MODE | Terraform workspace | State key |
-|---|---|---|
-| `local` | `default` | `terraform.tfstate` |
-| `enterprise` | `default` | `terraform.tfstate` |
-
-Both run from the same `arc/` directory; the active tfvars (`local.tfvars` or
-`enterprise.tfvars`) drives all differences. You can deploy and maintain both
-simultaneously as long as they target different clusters.
-
-If you need to switch between modes, always run with the explicit flag:
+O cluster kind precisa estar ativo:
 
 ```sh
-make arc-apply MODE=local
-make arc-apply MODE=enterprise
+make apply
+cp infrastructure/runners/arc/local/local.tfvars.example \
+  infrastructure/runners/arc/local/local.tfvars
+cp infrastructure/runners/arc/local/secrets.tfvars.example \
+  infrastructure/runners/arc/local/secrets.tfvars
+# Revise as configurações e preencha as credenciais localmente.
+make arc-setup
+make arc-validate
 ```
 
-Omitting `MODE` defaults to `local` (safe for day-to-day local work).
+O Makefile raiz encaminha os alvos `arc-*` para `arc.mk` com `MODE=local`.
+Consulte o [guia local](local/LOCAL_GUIDE.md) para os detalhes de configuração.
 
----
+## Usar ARC em outro cluster
 
-## Quick reference
+Configure `enterprise/enterprise.tfvars` e
+`enterprise/secrets.tfvars`. Para evitar selecionar o modo local por engano,
+execute `arc.mk` com o modo explícito:
 
 ```sh
-# Local
-make arc-local-setup              # one-shot: charts + images + apply
-make arc-local-validate           # verify GitHub auth + listener health
-make arc-local-logs               # tail controller logs
-
-# Enterprise
-make arc-apply                    # deploy (MODE=enterprise is the root default)
-make arc-validate                 # verify credentials + scale sets
-make arc-logs                     # tail controller logs
+make -C infrastructure/runners/arc -f arc.mk arc-apply MODE=enterprise
+make -C infrastructure/runners/arc -f arc.mk arc-validate MODE=enterprise
 ```
 
-Mode-specific guides:
-- Local    → `local/LOCAL_GUIDE.md`
-- Enterprise → `enterprise/ENTERPRISE_GUIDE.md`
+Consulte o [guia enterprise](enterprise/ENTERPRISE_GUIDE.md).
+
+## Configuração e credenciais
+
+- `runner_pools` define os conjuntos de escala e os rótulos `runs-on`.
+- `github_config_url` define o repositório ou organização que receberá os
+  runners.
+- Tokens PAT e credenciais do GitHub App devem ficar em
+  `$(MODE)/secrets.tfvars` ou em variáveis de ambiente.
+- Não adicione arquivos reais `.tfvars`, chaves, tokens ou estado Terraform ao
+  Git.
+
+## Diagnóstico
+
+No modo local, use `make arc-status`, `make arc-runners`, `make arc-logs`,
+`make arc-events`, `make arc-debug` e `make arc-validate`. Para o modo
+enterprise, execute os mesmos alvos em `arc.mk` com `MODE=enterprise`.
+
+O Act não executa jobs nos runners ARC: use `make dotnet`, `make java`,
+`make java-medium` ou `make python` para executar exemplos localmente com Act.

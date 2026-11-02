@@ -5,7 +5,7 @@
 
 kubeconfig_path   = "~/.kube/config"  # absolute path or ~ (expanded automatically)
 kube_context      = ""                # empty = use current-context in kubeconfig
-github_config_url = "https://github.com/vega-star/panoptes"  # repo or org URL
+github_config_url = "https://github.com/vega-star/tessera"  # repo or org URL
 
 arc_version        = "0.9.3"
 arc_namespace      = "arc-systems"
@@ -23,7 +23,7 @@ auth_type = "pat"
 runner_pools = {
   "arc-runner-set" = {
     namespace             = "arc-runners"
-    runner_scale_set_name = "panoptes-arc"
+    runner_scale_set_name = "tessera-arc"
     runner_image          = "ghcr.io/actions/actions-runner:latest"
     container_mode        = "dind"
     min_runners           = 1
@@ -31,8 +31,8 @@ runner_pools = {
   }
   "arc-runner-builds" = {
     namespace             = "arc-runners"
-    runner_scale_set_name = "panoptes-arc-builds"
-    runner_image          = "panoptes/general-runner:1.0"
+    runner_scale_set_name = "tessera-arc-builds"
+    runner_image          = "tessera/general-runner:1.0"
     min_runners           = 0
     max_runners           = 5
   }

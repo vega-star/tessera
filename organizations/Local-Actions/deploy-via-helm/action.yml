@@ -12,15 +12,15 @@ inputs:
   namespace:
     description: Kubernetes namespace used for deployment.
     required: false
-    default: panoptes
+    default: tessera
   release_name:
     description: Helm release name.
     required: false
-    default: panoptes-app
+    default: tessera-app
   image_repository:
     description: Docker image repository.
     required: false
-    default: panoptes/local-app
+    default: tessera/local-app
   image_tag:
     description: Docker image tag.
     required: false
@@ -28,11 +28,11 @@ inputs:
   cluster_name:
     description: kind cluster name.
     required: false
-    default: panoptes-local
+    default: tessera-local
   terraform_dir:
     description: Path to the Terraform root for local infrastructure.
     required: false
-    default: infrastructure/local
+    default: infrastructure/clusters/local
   node_port:
     description: NodePort exposed by the Kubernetes service.
     required: false

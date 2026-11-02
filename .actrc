@@ -10,7 +10,7 @@
 
 --env-file=local.env
 
--P ubuntu-latest=panoptes/general-runner:1.0
+-P ubuntu-latest=tessera/general-runner:1.0
 
 # Specify the network for act to use, matching the `local` network defined in docker-compose.yml.
 # `docker compose up` creates a bridge network named `local` that allows containers to communicate with each other and the host.

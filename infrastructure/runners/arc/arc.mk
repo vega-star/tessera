@@ -39,7 +39,7 @@ TF_VAR_FILES  = $(TFVARS_FLAG) $(SECRETS_FLAG) $(_KB_OVERRIDE)
 # Derive kind cluster name from kube_context (kind-<name> → <name>).
 # _KIND_CLUSTER is empty for non-kind contexts — used to gate image pre-loading.
 _KIND_CLUSTER := $(patsubst kind-%,%,$(filter kind-%,$(KUBE_CONTEXT)))
-CLUSTER_NAME  ?= $(or $(_KIND_CLUSTER),panoptes-local)
+CLUSTER_NAME  ?= $(or $(_KIND_CLUSTER),tessera-local)
 
 # ── Shared kubectl / helm invocation shortcuts ────────────────────────────────
 _KC = --kubeconfig "$(KUBECONFIG)" $(if $(KUBE_CONTEXT),--context "$(KUBE_CONTEXT)",)

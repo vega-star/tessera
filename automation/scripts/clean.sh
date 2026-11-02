@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# clean.sh — Stop all Panoptes local services and reclaim disk / memory.
+# clean.sh — Stop all Tessera local services and reclaim disk / memory.
 #
 # What this script cleans (all sections run by default):
 #
 #   compose    docker compose down --remove-orphans
 #              Stops sonarqube, argocd, zap and removes their containers.
-#   runner     panoptes-runner self-hosted container stop + remove.
+#   runner     tessera-runner self-hosted container stop + remove.
 #   arc        ARC Helm releases (arc-systems / arc-runners) via terraform destroy.
 #              Skipped automatically if the kind cluster is not reachable.
 #   volumes    Compose named volumes: sonarqube_data, sonarqube_extensions,
 #              sonarqube_logs, zap_reports.
 #   artifacts  .outputs/ directory (Act build + upload artifacts).
-#   charts     Pre-pulled ARC chart tarballs (infrastructure/runners/arc/*/charts/).
+#   charts     Pre-pulled ARC chart tarballs (infrastructure/runners/arc/charts/).
 #   cache      Docker builder cache + Go module/build cache.
 #   cluster    Local cluster infrastructure via terraform destroy
-#              (test-app, ArgoCD, kind cluster panoptes-local).
+#              (test-app, ArgoCD, kind cluster tessera-local).
 #              Skipped automatically if no Terraform state is found.
 #
 # Usage:
@@ -64,14 +64,14 @@ _ok()     { _green "   done"; }
 
 # ── Summary + confirmation ────────────────────────────────────────────────────
 echo
-_bold "Panoptes clean — resources that will be removed:"
+_bold "Tessera clean — resources that will be removed:"
 echo "  • Docker Compose services (sonarqube, argocd, zap) — containers removed"
 [ "$DO_VOLUMES" -eq 1 ]  && echo "  • Docker named volumes (sonarqube_data, sonarqube_extensions, sonarqube_logs, zap_reports)"
-echo "  • panoptes-runner self-hosted container"
+echo "  • tessera-runner self-hosted container"
 [ "$DO_ARC" -eq 1 ]      && echo "  • ARC Helm releases (arc-systems / arc-runners) — skipped if cluster is down"
-[ "$DO_CLUSTER" -eq 1 ]  && echo "  • Local cluster infrastructure (test-app, ArgoCD, kind cluster panoptes-local)"
+[ "$DO_CLUSTER" -eq 1 ]  && echo "  • Local cluster infrastructure (test-app, ArgoCD, kind cluster tessera-local)"
 echo "  • .outputs/ artifact directory"
-echo "  • ARC chart tarballs (infrastructure/runners/arc/*/charts/)"
+echo "  • ARC chart tarballs (infrastructure/runners/arc/charts/)"
 [ "$DO_CACHE" -eq 1 ]    && echo "  • Docker builder cache"
 [ "$DO_CACHE" -eq 1 ]    && command -v go >/dev/null 2>&1 && echo "  • Go module + build cache"
 echo
@@ -86,26 +86,28 @@ ERRORS=0
 # ── Compose services ──────────────────────────────────────────────────────────
 _step "Stopping Compose services"
 if [ -f "docker-compose.yml" ]; then
+  _compose_args=(-f docker-compose.yml down --remove-orphans)
   if [ "$DO_VOLUMES" -eq 1 ]; then
-    docker compose -f docker-compose.yml down --remove-orphans -v 2>&1 \
-      | grep -v "^$" | sed 's/^/   /' || { _yellow "   compose down failed (continuing)"; ERRORS=$((ERRORS+1)); }
-  else
-    docker compose -f docker-compose.yml down --remove-orphans 2>&1 \
-      | grep -v "^$" | sed 's/^/   /' || { _yellow "   compose down failed (continuing)"; ERRORS=$((ERRORS+1)); }
+    _compose_args+=(-v)
   fi
-  _ok
+  if docker compose "${_compose_args[@]}" 2>&1 | sed '/^$/d; s/^/   /'; then
+    _ok
+  else
+    _yellow "   compose down failed (continuing); check Docker access and 'docker compose version'"
+    ERRORS=$((ERRORS+1))
+  fi
 else
   _skip
 fi
 
 # ── Self-hosted runner container ──────────────────────────────────────────────
 _step "Removing self-hosted runner container"
-if docker ps -a --format '{{.Names}}' | grep -Fxq "panoptes-runner"; then
-  docker stop panoptes-runner 2>/dev/null || true
-  docker rm   panoptes-runner 2>/dev/null || true
+if docker ps -a --format '{{.Names}}' | grep -Fxq "tessera-runner"; then
+  docker stop tessera-runner 2>/dev/null || true
+  docker rm   tessera-runner 2>/dev/null || true
   _ok
 else
-  _dim "   panoptes-runner not running"
+  _dim "   tessera-runner not running"
 fi
 
 # ── ARC Helm releases ─────────────────────────────────────────────────────────
@@ -113,16 +115,19 @@ _step "Tearing down ARC Helm releases"
 if [ "$DO_ARC" -eq 0 ]; then
   _skip
 else
-  _ARC_LOCAL_DIR="infrastructure/runners/arc/local"
-  _ARC_LOCAL_KUBECONFIG="$_ARC_LOCAL_DIR/../../../clusters/local/.kube/config"
-  _ARC_LOCAL_KUBECONFIG="$(realpath "$_ARC_LOCAL_KUBECONFIG" 2>/dev/null || echo "")"
+  _ARC_LOCAL_DIR="infrastructure/runners/arc"
+  _ARC_LOCAL_KUBECONFIG="infrastructure/clusters/local/.kube/config"
 
   if [ -f "$_ARC_LOCAL_KUBECONFIG" ] && \
-     kubectl --kubeconfig "$_ARC_LOCAL_KUBECONFIG" --context kind-panoptes-local \
+     kubectl --kubeconfig "$_ARC_LOCAL_KUBECONFIG" --context kind-tessera-local \
        get nodes -o name >/dev/null 2>&1; then
-    make -C "$_ARC_LOCAL_DIR" -f local-arc.mk arc-local-destroy 2>&1 \
-      | grep -v "^$" | sed 's/^/   /' || { _yellow "   arc destroy failed (continuing)"; ERRORS=$((ERRORS+1)); }
-    _ok
+    if make -C "$_ARC_LOCAL_DIR" -f arc.mk arc-destroy MODE=local 2>&1 \
+      | sed '/^$/d; s/^/   /'; then
+      _ok
+    else
+      _yellow "   arc destroy failed (continuing)"
+      ERRORS=$((ERRORS+1))
+    fi
   else
     _dim "   kind cluster not reachable — skipping Helm teardown"
   fi
@@ -141,7 +146,7 @@ else
 
   if [ ! -f "$_INFRA_TFVARS" ]; then
     _dim "   $_INFRA_TFVARS not found — skipping cluster destroy"
-  elif kind get clusters 2>/dev/null | grep -Fxq "panoptes-local" || \
+  elif kind get clusters 2>/dev/null | grep -Fxq "tessera-local" || \
        [ -f "$_INFRA_DIR/terraform.tfstate" ]; then
     (cd "$_INFRA_DIR" && \
       terraform init -input=false -reconfigure 2>&1 | tail -1 | sed 's/^/   /' && \
@@ -149,7 +154,7 @@ else
         | grep -E '(Destroying|Destroyed|Error|Warning|complete)' | sed 's/^/   /') \
       || { _yellow "   cluster destroy failed (continuing)"; ERRORS=$((ERRORS+1)); }
     # Belt-and-suspenders: delete kind cluster directly if it still exists.
-    kind delete cluster --name panoptes-local 2>/dev/null || true
+    kind delete cluster --name tessera-local 2>/dev/null || true
     _ok
   else
     _dim "   no cluster or Terraform state found — skipping"
@@ -169,9 +174,7 @@ fi
 # ── ARC chart tarballs ────────────────────────────────────────────────────────
 _step "Removing ARC chart tarballs"
 _removed=0
-for _charts_dir in \
-    infrastructure/runners/arc/local/charts \
-    infrastructure/runners/arc/enterprise/charts; do
+for _charts_dir in infrastructure/runners/arc/charts; do
   if [ -d "$_charts_dir" ]; then
     _size=$(du -sh "$_charts_dir" 2>/dev/null | cut -f1)
     rm -rf "$_charts_dir"
@@ -211,5 +214,5 @@ fi
 echo
 echo "  To rebuild images:       make build"
 echo "  To restart SonarQube:    make sonar-start"
-echo "  To redeploy ARC:         make arc-local-setup"
+echo "  To redeploy ARC:         make arc-setup"
 echo "  To recreate cluster:     make apply"

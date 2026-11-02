@@ -1,196 +1,84 @@
-# Speckit: Add a Local Infrastructure Module
+# Speckit: Local Infrastructure
 
-Use this speckit when provisioning a new piece of local infrastructure in the
-Panoptes monorepo. All infrastructure is Terraform-managed and targets a local
-minikube cluster or Docker daemon. Replace `<module>` with the kebab-case name
-of the new module.
+Use this guide when changing Terraform-managed infrastructure in Tessera.
+First identify the existing module responsible for the resource; do not create
+or reference an `infrastructure/local/` directory, which is not part of the
+current repository layout.
 
----
+## Current infrastructure layout
 
-## Prerequisites
-
-- The `cluster/` module has already been applied (`terraform apply`) so minikube
-  is running with the `panoptes` profile.
-- Docker is running (minikube uses the Docker driver).
-- Terraform ≥ 1.7, minikube ≥ 1.33, kubectl, and helm are installed.
-
-Verify:
-```sh
-minikube status --profile panoptes
-terraform version
+```text
+infrastructure/
+├── clusters/
+│   ├── local/                 # kind cluster and local application deployment
+│   └── remote/                # reserved for future work
+├── chart/                     # application Helm chart
+├── images/                    # Docker image definitions
+└── runners/
+    ├── arc/                   # shared ARC Terraform root and module
+    └── self-host/             # Docker-based self-hosted runner
 ```
 
----
+The local cluster uses **kind**, not minikube. Its Terraform root is
+`infrastructure/clusters/local/`; its convenience targets are in
+`infrastructure/clusters/local/local.mk`. ARC uses one Terraform root at
+`infrastructure/runners/arc/`, with `MODE=local` or `MODE=enterprise`
+selecting the configuration and credentials under the corresponding
+subdirectory.
 
-## Step 1 — Create the module directory
+## Before changing infrastructure
 
-```sh
-mkdir -p infrastructure/local/<module>
+1. Read the module's `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`,
+   and Makefile (if present).
+2. Check the actual provider, state, kubeconfig, cluster, and chart paths.
+3. Determine whether the change belongs in an existing module or requires a
+   new, independently managed Terraform root.
+4. Preserve the repository's exact provider versions and explicit variable
+   types/descriptions.
+
+Do not read, edit, commit, or overwrite local Terraform state or credential
+files. Do not apply or destroy infrastructure unless the user explicitly asks.
+
+## Adding an independent Terraform root
+
+Place a new root under the appropriate `infrastructure/<domain>/` directory,
+not in a speculative directory such as `infrastructure/local/`. Keep each root
+small and self-contained:
+
+```text
+<module>/
+├── main.tf
+├── variables.tf
+├── outputs.tf
+└── versions.tf
 ```
 
-Module directory names must be `kebab-case`.
+Keep provider and Terraform version requirements in `versions.tf`. Give every
+variable an explicit type and description. Use local state unless the user
+specifies a shared backend, and ensure state/cache exclusions are covered by
+the root `.gitignore`.
 
----
+## Validate changes
 
-## Step 2 — Create `versions.tf`
-
-This file contains only the `terraform {}` block. No resources, no variables.
-
-```hcl
-terraform {
-  required_version = ">= 1.7.0"
-
-  required_providers {
-    # Include only the providers this module actually uses.
-    # Pin to exact versions for reproducibility.
-
-    kubernetes = {
-      source  = "hashicorp/kubernetes"
-      version = "2.30.0"
-    }
-    helm = {
-      source  = "hashicorp/helm"
-      version = "2.13.2"
-    }
-    docker = {
-      source  = "kreuzwerker/docker"
-      version = "3.0.2"
-    }
-    minikube = {
-      source  = "scott-the-developer/minikube"
-      version = "0.3.10"
-    }
-  }
-}
-```
-
-Remove any provider not used by this module.
-
----
-
-## Step 3 — Create `variables.tf`
-
-Every variable must have a `description` and explicit `type`.
-
-```hcl
-variable "namespace" {
-  description = "Kubernetes namespace to deploy resources into."
-  type        = string
-  default     = "panoptes"
-}
-```
-
----
-
-## Step 4 — Create `main.tf`
-
-Define providers and resources. Configure providers to target the minikube cluster:
-
-```hcl
-provider "kubernetes" {
-  config_path    = "~/.kube/config"
-  config_context = "panoptes"   # minikube profile name
-}
-
-provider "helm" {
-  kubernetes {
-    config_path    = "~/.kube/config"
-    config_context = "panoptes"
-  }
-}
-
-provider "docker" {
-  host = "unix:///var/run/docker.sock"
-}
-```
-
-Add your resources below the provider blocks.
-
----
-
-## Step 5 — Create `outputs.tf`
-
-Export any values that sibling modules will need (e.g. service URLs, image names,
-namespace names). Even if there are no outputs yet, create the file empty so the
-layout is consistent.
-
-```hcl
-# outputs.tf
-```
-
----
-
-## Step 6 — Initialize and validate
+Format and validate from the actual Terraform root:
 
 ```sh
-cd infrastructure/local/<module>
-terraform init
-terraform validate
-terraform plan
+terraform -chdir=<existing-module-path> fmt -check -recursive
+terraform -chdir=<existing-module-path> init -backend=false
+terraform -chdir=<existing-module-path> validate
 ```
 
-Fix all validation errors and plan warnings before applying. Confirm the plan shows
-only the expected resources.
-
----
-
-## Step 7 — Apply
-
-```sh
-terraform apply
-```
-
-For destructive changes, review the plan output carefully. The cluster must be
-running before applying any module that targets it.
-
----
-
-## Step 8 — Wire into the Makefile
-
-Add per-module targets to the root `Makefile` so the module participates in
-`make infra-up` and `make infra-down`.
-
-```makefile
-infra-<module>-init:
-	cd infrastructure/local/<module> && terraform init
-
-infra-<module>-up:
-	cd infrastructure/local/<module> && terraform apply -auto-approve
-
-infra-<module>-down:
-	cd infrastructure/local/<module> && terraform destroy -auto-approve
-```
-
-Also add `infra-<module>-up` to the dependency list of the top-level `infra-up`
-target, **after** any modules it depends on (e.g. `cluster` must come first).
-
----
-
-## Step 9 — Update `.gitignore`
-
-Ensure Terraform state and cache files are ignored. The root `.gitignore` should
-already contain these — verify:
-
-```
-**/.terraform/
-**/*.tfstate
-**/*.tfstate.backup
-**/.terraform.lock.hcl
-```
-
-If any are missing, add them.
-
----
+For the local cluster root, use `make -C infrastructure/clusters/local plan`
+to inspect a plan. Review all proposed replacements or deletions with the user
+before applying them. For ARC, consult
+`infrastructure/runners/arc/speckit.arc.md` and use `arc.mk` with an explicit
+`MODE` when working outside the local default.
 
 ## Checklist
 
-- [ ] `infrastructure/local/<module>/` directory created
-- [ ] `versions.tf` — only `terraform {}` block, all provider versions pinned exactly
-- [ ] `variables.tf` — all variables typed and described
-- [ ] `main.tf` — providers configured for `panoptes` minikube profile
-- [ ] `outputs.tf` — exists (even if empty)
-- [ ] `terraform validate` passes
-- [ ] `terraform plan` reviewed and confirmed
-- [ ] `terraform apply` succeeds
-- [ ] Makefile targets added and `infra-up` dependency order is correct
-- [ ] `.gitignore` covers all Terraform-generated files
+- [ ] The change uses an existing, verified module path.
+- [ ] Provider versions and variable declarations follow module conventions.
+- [ ] Generated state, credentials, and cached charts remain untracked.
+- [ ] Terraform formatting, initialization, and validation succeed.
+- [ ] Any destructive plan is reviewed and explicitly authorized.
+- [ ] Related Makefile targets and documentation point to real paths.

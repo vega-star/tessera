@@ -1,21 +1,25 @@
-# Java Medium Sample
+# Exemplo Java de média complexidade
 
-Medium-complexity Java project used by the Panoptes monorepo CI.
+**Idioma:** Português (Brasil) | [English](README.en.md)
 
-Extends the minimal `java` project with two service classes:
+Projeto Java de média complexidade usado pelo pipeline de CI do Tessera.
+Ele amplia o exemplo mínimo `java` com duas classes de serviço:
 
-- `UserService` — in-memory user registry (create, find, list, rename, delete, count)
-- `MathService` — pure utility functions (factorial, isPrime, clamp, gcd, fibonacci)
+- `UserService`: cadastro de usuários em memória (criar, buscar, listar,
+  renomear, excluir e contar).
+- `MathService`: funções utilitárias (fatorial, teste de primalidade,
+  limitação de intervalo, MDC e sequência de Fibonacci).
 
-## Local commands
+## Build e testes locais
 
-```bash
+```sh
 mvn -B -ntp verify
 ```
 
-## Run workflow with Act
+## Executar o workflow com Act
 
-```bash
-act push -W projects/java-medium/.github/workflows/local-deploy-dev.yml \
-         --var-file projects/java-medium/repo.env
+```sh
+act workflow_dispatch \
+  -W projects/java-medium/.github/workflows/local-deploy-dev.yml \
+  --var-file projects/java-medium/repo.env
 ```

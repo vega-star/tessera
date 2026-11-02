@@ -21,7 +21,7 @@ jobs:
           - language: java
             language-version: "21"
             project-dir: projects/java-medium
-    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml
+    uses: ./.github/workflows/local-ci.yml
     with:
       language: ${{ matrix.language }}
       language-version: ${{ matrix.language-version }}

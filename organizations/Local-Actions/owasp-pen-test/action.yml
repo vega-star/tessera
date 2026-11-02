@@ -52,17 +52,17 @@ runs:
         echo "ZAP daemon: $ZAP"
 
         # Create a new session
-        SESSION_ID="panoptes_$(date +%s)"
+        SESSION_ID="tessera_$(date +%s)"
         echo "Creating ZAP session: $SESSION_ID"
         zap_get "/JSON/core/action/newSession/" --data-urlencode "sessionName=${SESSION_ID}" || true
         sleep 2
 
         # Seed ZAP's site tree via proxied traffic so the target is guaranteed to appear.
         echo "Seeding ZAP site tree through proxy ${ZAP_PROXY}..."
-        PROXY_STATUS=$(curl -fsS -o /tmp/panoptes-zap-seed.out -w "%{http_code}" -x "http://${ZAP_PROXY}" "$TARGET" || true)
-        if [[ -s /tmp/panoptes-zap-seed.out ]]; then
+        PROXY_STATUS=$(curl -fsS -o /tmp/tessera-zap-seed.out -w "%{http_code}" -x "http://${ZAP_PROXY}" "$TARGET" || true)
+        if [[ -s /tmp/tessera-zap-seed.out ]]; then
           echo "Seed response preview:"
-          head -c 200 /tmp/panoptes-zap-seed.out
+          head -c 200 /tmp/tessera-zap-seed.out
           echo
         fi
         echo "Seed request status: ${PROXY_STATUS:-unavailable}"

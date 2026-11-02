@@ -1,6 +1,9 @@
-# Speckit: Local-Core/reusable-workflows — Reusable Workflows
+# Speckit: Reusable Workflows
 
-This folder contains the **orchestration layer** of the Panoptes CI/CD pipeline. Each file is a `workflow_call` reusable workflow that coordinates composite actions from `organizations/Local-Actions/`. Logic belongs here if it spans multiple actions or needs to conditionally run steps based on language.
+The reusable workflow definitions live directly in the repository's root
+`.github/workflows/` directory because GitHub Actions does not support reusable
+workflows in subdirectories. This speckit remains alongside the Local-Core
+templates and documents those root-level workflows.
 
 ---
 
@@ -8,7 +11,7 @@ This folder contains the **orchestration layer** of the Panoptes CI/CD pipeline.
 
 ```
 Caller (projects/.github/workflows/local-*.yml)
-  └─▶  Reusable Workflow (this folder)
+  └─▶  Reusable Workflow (.github/workflows/)
          └─▶  Composite Action (organizations/Local-Actions/)
 ```
 
@@ -18,7 +21,7 @@ Reusable workflows are never called directly from a project. Projects call them 
 
 ## Available workflows
 
-### `local-ci.yml` — Continuous Integration
+### `.github/workflows/local-ci.yml` — Continuous Integration
 
 Builds, tests, and scans a project. Accepts a `language` input and routes to the correct `build-<lang>` composite action.
 
@@ -31,7 +34,6 @@ Builds, tests, and scans a project. Accepts a `language` input and routes to the
 | `project-dir` | yes | `.` | Project root relative to workspace |
 | `sonar-scan` | no | `true` | Whether to run SonarQube scan |
 | `snyk-scan` | no | `true` | Whether to run Snyk SAST scan |
-| `modular-build-strategy` | no | `action` | `action` (composite) or `reusable` (legacy) |
 
 **Outputs**
 
@@ -49,7 +51,7 @@ Builds, tests, and scans a project. Accepts a `language` input and routes to the
 
 ---
 
-### `local-cd.yml` — Continuous Deployment
+### `.github/workflows/local-cd.yml` — Continuous Deployment
 
 Deploys a pre-built artifact to the local Kubernetes cluster via Helm, then runs an OWASP ZAP pen test.
 
@@ -72,12 +74,13 @@ Deploys a pre-built artifact to the local Kubernetes cluster via Helm, then runs
 ## Adding support for a new language
 
 1. Add `organizations/Local-Actions/build-<lang>/action.yml` (composite).
-2. In `local-ci.yml`, add a new step guarded by `if: inputs.language == '<lang>'` that calls the new composite action.
-3. If the new language needs a different `language-version` format, document it in this speckit.
-4. Update `definition.yaml` in `organizations/Local-Actions/self-update-local/` if the new language needs non-default callers.
+2. Add the language-specific build action to `organizations/Local-Actions/modular-build/action.yml`.
+3. Keep reusable workflow definitions directly under `.github/workflows/`.
+4. If the new language needs a different `language-version` format, document it in this speckit.
+5. Update `definition.yaml` in `organizations/Local-Actions/self-update-local/` if the new language needs non-default callers.
 
 ---
 
 ## Naming convention
 
-Workflow files in this folder use the `local-` prefix to make it explicit they are for the local environment (Act + minikube). If a workflow is intended for both local and enterprise, the enterprise version lives in the enterprise `[ENT]-Core` organization and does **not** carry the prefix.
+Local workflow files use the `local-` prefix to make it explicit they are for the local environment (Act + kind). If a workflow is intended for both local and enterprise, the enterprise version lives in the enterprise `[ENT]-Core` organization and does **not** carry the prefix.

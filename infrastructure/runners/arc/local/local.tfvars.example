@@ -2,8 +2,8 @@
 # Copy to local.tfvars and review before running make arc-setup.
 
 kubeconfig_path    = "../../clusters/local/.kube/config"
-kube_context       = "kind-panoptes-local"
-github_config_url  = "https://github.com/vega-star/panoptes"  # repo or org URL to register runners against
+kube_context       = "kind-tessera-local"
+github_config_url  = "https://github.com/vega-star/tessera"  # repo or org URL to register runners against
 
 arc_version        = "0.9.3"
 arc_namespace      = "action-runner-controller"
@@ -21,7 +21,7 @@ auth_type = "app"
 runner_pools = {
   "arc-runner-set" = {
     namespace             = "arc-runners"
-    runner_scale_set_name = "panoptes-arc-local"
+    runner_scale_set_name = "tessera-arc-local"
     runner_image          = "ghcr.io/actions/actions-runner:latest"
     container_mode        = "dind"
     min_runners           = 0

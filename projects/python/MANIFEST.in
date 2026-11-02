@@ -1,4 +1,4 @@
-# MANIFEST.in for panoptes-python sample project
+# MANIFEST.in for tessera-python sample project
 include README.md
 include pyproject.toml
 recursive-include src *

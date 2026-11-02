@@ -1,15 +1,19 @@
-# Java Sample
+# Exemplo Java
 
-Minimal Maven/Java sample used by the Panoptes monorepo CI.
+**Idioma:** Português (Brasil) | [English](README.en.md)
 
-## Local commands
+Projeto Java e Maven mínimo usado pelo pipeline de CI do Tessera.
 
-```bash
+## Build e testes locais
+
+```sh
 mvn -B -ntp verify
 ```
 
-## Run workflow with Act
+## Executar o workflow com Act
 
-```bash
-act push -W projects/java/workflows/build.yml
+```sh
+act workflow_dispatch \
+  -W projects/java/.github/workflows/local-deploy-dev.yml \
+  --var-file projects/java/repo.env
 ```

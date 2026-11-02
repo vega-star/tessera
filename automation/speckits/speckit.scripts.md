@@ -2,7 +2,7 @@
 
 This speckit covers the two operational scripts in `automation/scripts/` and the
 dependency manifest at `automation/env/pkglist`. Together they handle host
-environment setup and full teardown for the Panoptes local development stack.
+environment setup and full teardown for the Tessera local development stack.
 
 ---
 
@@ -97,6 +97,28 @@ For apt-backed tools the guard also checks whether the base utilities are presen
 before calling `apt-get` (step 1 only), so `apt-get update` is never run
 unnecessarily.
 
+Base packages use the configured Debian/Ubuntu repositories. Compose is detected
+with `docker compose version`, not the legacy `docker-compose` executable.
+When Compose is missing, setup selects an available APT candidate:
+`docker-compose-v2` first, then `docker-compose-plugin`. If neither exists,
+setup fails with repository configuration guidance; it does not silently add
+third-party repositories or install Compose v1. An existing Docker CLI is
+preserved even when the daemon is stopped. APT installation errors remain visible.
+
+Before building images, setup requires Docker access as the current user.
+Sudo-only access produces an error and remediation guidance rather than
+continuing into Compose commands that would fail.
+
+Setup also checks `credsStore` and per-registry `credHelpers` in
+`${DOCKER_CONFIG:-$HOME/.docker}/config.json`. If a configured
+`docker-credential-*` executable is missing (for example, `desktop.exe` in WSL),
+setup warns and uses a temporary Docker config without those unavailable helpers.
+The original config is unchanged; stored auth entries, working helpers, contexts,
+CLI plugins and Buildx state remain available. The temporary config is removed
+on exit, including on build failure. Credentials held only by a missing helper
+cannot be used; private images may require restoring that helper and re-running
+setup. Invalid credential configuration stops setup with an error.
+
 ### Dependency snapshot and final validation
 
 Step 0 calls `_print_dep_table` before any installs — informational, never fails.
@@ -139,20 +161,24 @@ make clean-all                            # full teardown
 `make clean-all` passes no flags (all sections run).
 Both pass `--force` when `FORCE=1` is set.
 
+Compose teardown uses the same `docker compose` v2 command as setup. Failures
+are reported without a misleading success message; other cleanup sections
+continue and the final summary records the error.
+
 ### Section flags
 
 | Flag | Variable | Default | Skips |
 |---|---|---|---|
 | `--no-volumes` | `DO_VOLUMES=0` | run | Compose named volumes |
-| `--no-arc` | `DO_ARC=0` | run | ARC Helm releases (`terraform destroy` in arc/local) |
+| `--no-arc` | `DO_ARC=0` | run | ARC Helm releases (`arc.mk arc-destroy MODE=local`) |
 | `--no-cluster` | `DO_CLUSTER=0` | run | kind cluster (`terraform destroy` + `kind delete`) |
 | `--no-cache` | `DO_CACHE=0` | run | Docker builder prune + Go cache |
 
 ### Section execution order
 
 1. **compose** — `docker compose down --remove-orphans` (always runs)
-2. **runner** — stop/remove `panoptes-runner` container (always runs)
-3. **arc** — `make arc-local-destroy`; skipped automatically if kind is unreachable
+2. **runner** — stop/remove `tessera-runner` container (always runs)
+3. **arc** — `make -C infrastructure/runners/arc -f arc.mk arc-destroy MODE=local`; skipped automatically if kind is unreachable
 4. **volumes** — remove named Compose volumes
 5. **artifacts** — delete `.outputs/`
 6. **charts** — delete pre-pulled ARC chart tarballs
@@ -182,6 +208,13 @@ Both pass `--force` when `FORCE=1` is set.
    `make clean` or `make clean-all` semantics change.
 
 ---
+
+## Script regression checks
+
+Run `python3 -m unittest discover -s automation/tests -v` and
+`bash -n automation/scripts/setup.sh automation/scripts/clean.sh`.
+The regression tests mock APT, Docker, and service commands; they do not install
+packages, start services, or remove local resources.
 
 ## Design constraints
 

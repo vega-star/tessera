@@ -4,7 +4,7 @@
 #
 # Multi-stage build:
 #   Stage 1 (arc-base)  — the official ARC runner agent from ghcr.io/actions/actions-runner
-#   Stage 2 (final)     — panoptes/general-runner:1.0 with the ARC agent overlaid
+#   Stage 2 (final)     — tessera/general-runner:1.0 with the ARC agent overlaid
 #
 # This ensures the toolchain (.NET, JDK, Python, Node, Snyk, SonarScanner, etc.)
 # stays in sync with general-runner automatically — only one dockerfile to update
@@ -19,7 +19,7 @@
 
 FROM ghcr.io/actions/actions-runner:latest AS arc-base
 
-FROM panoptes/general-runner:1.0
+FROM tessera/general-runner:1.0
 
 USER root
 

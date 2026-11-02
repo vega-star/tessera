@@ -1,4 +1,4 @@
-# Represents the runner environment for GitHub Actions for the CI/CD pipeline of the Panoptes project.
+# Represents the runner environment for GitHub Actions for the CI/CD pipeline of the Tessera project.
 # Any additional tools required by the GitHub Actions used in the workflow should be added here.
 # This ensures they are available when running the actions locally with act or in the GitHub-hosted runners.
 FROM mcr.microsoft.com/dotnet/sdk:8.0-jammy

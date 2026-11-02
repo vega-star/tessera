@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# setup.sh — Install prerequisites and boot Panoptes local services.
+# setup.sh — Install prerequisites and boot Tessera local services.
 #
 # What this script does:
 #
@@ -10,7 +10,7 @@
 #   helm       Install Helm 3 if missing
 #   go         Install Go >=1.21 if missing (needed for controller image build)
 #   act        Install nektos/act if missing
-#   docker     Ensure the Docker daemon is reachable
+#   docker     Check credential helpers and ensure the Docker daemon is reachable
 #   services   Build runner image and start SonarQube + ZAP
 #
 # Usage:
@@ -96,7 +96,65 @@ _print_dep_table() {
 }
 
 _apt_install() {
-  $SUDO apt-get install -y "$@" >/dev/null 2>&1
+  $SUDO apt-get install -y "$@"
+}
+
+_apt_has_candidate() {
+  local candidate
+  candidate=$(apt-cache policy "$1") || return
+  LC_ALL=C grep -Eq '^[[:space:]]*Candidate: [^[:space:]]+' <<< "$candidate" &&
+    ! grep -Eq '^[[:space:]]*Candidate: \(none\)' <<< "$candidate"
+}
+
+_prepare_docker_config() {
+  local config_dir="${DOCKER_CONFIG:-$HOME/.docker}"
+  local config_file="$config_dir/config.json"
+  [ -f "$config_file" ] || return 0
+
+  if ! jq -e '
+    type == "object" and
+    ((.credsStore // "") | type == "string") and
+    ((.credHelpers // {}) | type == "object" and all(.[]; type == "string"))
+  ' "$config_file" >/dev/null; then
+    _red "   Invalid Docker credential configuration: $config_file"
+    return 1
+  fi
+
+  local helper entry
+  local missing=()
+  while IFS= read -r helper; do
+    if ! command -v "docker-credential-$helper" >/dev/null 2>&1; then
+      missing+=("$helper")
+      _yellow "   Missing docker-credential-$helper; ignoring it for this setup run."
+    fi
+  done < <(jq -r '
+    [(.credsStore // empty), ((.credHelpers // {})[])]
+    | unique[] | select(length > 0)
+  ' "$config_file")
+  [ "${#missing[@]}" -gt 0 ] || return 0
+
+  config_dir="$(cd "$config_dir" && pwd)"
+  _DOCKER_CONFIG_TEMP="$(mktemp -d)"
+  trap 'rm -rf -- "$_DOCKER_CONFIG_TEMP"' EXIT
+  # Keep contexts, CLI plugins and Buildx state available under the temporary config.
+  for entry in "$config_dir"/* "$config_dir"/.[!.]* "$config_dir"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    [ "${entry##*/}" = config.json ] && continue
+    ln -s -- "$entry" "$_DOCKER_CONFIG_TEMP/${entry##*/}"
+  done
+  jq --argjson missing "$(printf '%s\n' "${missing[@]}" | jq -R . | jq -s .)" '
+    if (.credsStore as $store | $missing | index($store)) != null
+    then del(.credsStore) else . end
+    | if .credHelpers != null then
+        .credHelpers |= with_entries(
+          select(.value as $helper | $missing | index($helper) | not)
+        )
+      else . end
+  ' "$config_file" > "$_DOCKER_CONFIG_TEMP/config.json"
+  chmod 600 "$_DOCKER_CONFIG_TEMP/config.json"
+  export DOCKER_CONFIG="$_DOCKER_CONFIG_TEMP"
+  _yellow "   Original Docker config unchanged. Credentials in missing helpers are unavailable."
+  _yellow "   Private images may require restoring the helper and re-running setup."
 }
 
 # ── 0. Dependency snapshot ───────────────────────────────────────────────────
@@ -105,22 +163,36 @@ _print_dep_table || true   # informational only — installs below will fix gaps
 
 # ── 1. Base apt dependencies ──────────────────────────────────────────────────
 _step "Installing base apt dependencies"
-# Check for docker (either engine or desktop)
-_docker_installed=false
-if docker version >/dev/null 2>&1; then
-  _docker_installed=true
-fi
-
 if command -v curl >/dev/null 2>&1 && command -v git  >/dev/null 2>&1 && \
    command -v jq   >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && \
-   command -v docker >/dev/null 2>&1 && command -v docker-compose >/dev/null 2>&1; then
+   command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   _skip
 else
   $SUDO apt-get update -y -qq
-  # Build package list, excluding docker packages if already installed
-  _pkgs="ca-certificates curl git jq make lsb-release gnupg"
-  $_docker_installed || _pkgs="$_pkgs docker.io docker-compose-plugin"
-  _apt_install $_pkgs
+  _pkgs=(ca-certificates curl git jq make lsb-release gnupg)
+  if ! command -v docker >/dev/null 2>&1; then
+    _pkgs+=(docker.io)
+  fi
+  if ! docker compose version >/dev/null 2>&1; then
+    _compose_package=""
+    for _candidate in docker-compose-v2 docker-compose-plugin; do
+      if LC_ALL=C _apt_has_candidate "$_candidate"; then
+        _compose_package="$_candidate"
+        break
+      fi
+    done
+    if [ -z "$_compose_package" ]; then
+      _red "   No Docker Compose v2 package is available in the configured APT repositories."
+      _red "   Enable a repository providing docker-compose-v2 or follow https://docs.docker.com/engine/install/."
+      exit 1
+    fi
+    _pkgs+=("$_compose_package")
+  fi
+  _apt_install "${_pkgs[@]}"
+  if ! docker compose version; then
+    _red "   Docker Compose v2 is not usable after installation. Review the APT output above."
+    exit 1
+  fi
   _ok
 fi
 
@@ -222,19 +294,23 @@ else
 fi
 
 # ── 8. Docker daemon ──────────────────────────────────────────────────────────
+_step "Checking Docker credential helpers"
+_prepare_docker_config
+
 _step "Ensuring Docker daemon is running"
 if command -v systemctl >/dev/null 2>&1; then
   $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
 fi
-if ! docker info >/dev/null 2>&1 && ! $SUDO docker info >/dev/null 2>&1; then
-  _red "   Docker daemon is not reachable. Start Docker and re-run."
+if ! docker info >/dev/null 2>&1; then
+  _red "   Docker daemon is not reachable by the current user. Start Docker and check 'docker info'."
+  if [ -n "$SUDO" ] && $SUDO docker info >/dev/null 2>&1; then
+    _yellow "   Docker requires sudo. Configure Docker access, then log in again and re-run setup:"
+    _yellow "     sudo usermod -aG docker \"\$USER\""
+    _yellow "   Docker group membership grants root-level privileges."
+  fi
   exit 1
 fi
 _green "   Docker daemon is up"
-if ! docker info >/dev/null 2>&1 && $SUDO docker info >/dev/null 2>&1; then
-  _yellow "   Note: docker requires sudo. Run the following and re-login to fix:"
-  _yellow "     sudo usermod -aG docker \"\$USER\""
-fi
 
 # ── 9. Build images and start services ───────────────────────────────────────
 _step "Building runner image and starting services"

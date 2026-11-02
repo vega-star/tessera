@@ -1,5 +1,5 @@
 name: Modular Build
-description: Alternative to reusable workflows. Reusable action to build projects modularly, supporting multiple languages and project structures
+description: Route a project build to the matching language-specific composite action.
 author: vega-star
 
 inputs:

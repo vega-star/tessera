@@ -1,4 +1,4 @@
-from panoptes_py import add
+from tessera_py import add
 
 
 def test_add() -> None:

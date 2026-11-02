@@ -1,7 +1,7 @@
 locals {
   kube_context    = "kind-${var.cluster_name}"
   kubeconfig_path = abspath(pathexpand(var.kubeconfig_path))
-  kind_config_path = "/tmp/panoptes-kind-${var.cluster_name}.yaml"
+  kind_config_path = "/tmp/tessera-kind-${var.cluster_name}.yaml"
   cluster_image_dockerfile = abspath(var.cluster_image_dockerfile)
   cluster_image_context    = abspath(var.cluster_image_context)
   image_ref       = "${var.image_repository}:${var.image_tag}"
@@ -161,8 +161,8 @@ resource "null_resource" "kind_load_image" {
             '  res.end(body);' \
             '}).listen(80, "0.0.0.0");' \
             > "$TMP_DIR/server.js"
-        elif docker image inspect 'panoptes/general-runner:1.0' >/dev/null 2>&1; then
-          BASE_IMAGE='panoptes/general-runner:1.0'
+        elif docker image inspect 'tessera/general-runner:1.0' >/dev/null 2>&1; then
+          BASE_IMAGE='tessera/general-runner:1.0'
           printf '%s\n' \
             "FROM $${BASE_IMAGE}" \
             'WORKDIR /app' \
@@ -178,9 +178,9 @@ resource "null_resource" "kind_load_image" {
 
         printf '%s\n' \
           '<html>' \
-          '<head><title>Panoptes Local Backend</title></head>' \
+          '<head><title>Tessera Local Backend</title></head>' \
           '<body>' \
-          '  <h1>Panoptes Local Backend</h1>' \
+          '  <h1>Tessera Local Backend</h1>' \
           '  <p>Fallback image built automatically because ${local.image_ref} was not present locally.</p>' \
           '</body>' \
           '</html>' \

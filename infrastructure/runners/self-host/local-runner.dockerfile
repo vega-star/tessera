@@ -1,10 +1,10 @@
-# Local GitHub Actions runner image for Panoptes project.
+# Local GitHub Actions runner image for Tessera project.
 #
-# Extends the Panoptes CI tools image (general-runner) with the GitHub Actions runner agent.
+# Extends the Tessera CI tools image (general-runner) with the GitHub Actions runner agent.
 # Use this Dockerfile if you already have a general-runner image built locally.
 #
 # Build arguments:
-#   BASE_IMAGE      — base image to extend        (default: panoptes/general-runner:1.0)
+#   BASE_IMAGE      — base image to extend        (default: tessera/general-runner:1.0)
 #   RUNNER_VERSION  — runner release to download  (default: 2.334.0)
 #   RUNNER_SHA256   — SHA256 of the linux-x64 archive for that version
 #                     Update both values together from https://github.com/actions/runner/releases
@@ -14,10 +14,10 @@
 #   RUNNER_TOKEN  — time-limited registration token from GitHub
 #
 # Optional environment variables at runtime:
-#   RUNNER_NAME   — runner display name (default: panoptes-runner)
-#   RUNNER_LABELS — comma-separated labels (default: self-hosted,linux,panoptes)
+#   RUNNER_NAME   — runner display name (default: tessera-runner)
+#   RUNNER_LABELS — comma-separated labels (default: self-hosted,linux,tessera)
 
-ARG BASE_IMAGE=panoptes/general-runner:1.0
+ARG BASE_IMAGE=tessera/general-runner:1.0
 FROM ${BASE_IMAGE}
 
 # Switch to root to install runner OS-level dependencies.

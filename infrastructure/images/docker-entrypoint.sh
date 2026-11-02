@@ -10,7 +10,7 @@ PATCHED=/tmp/kubeconfig
 if [[ -n "$KUBECONFIG_SOURCE" && -f "$KUBECONFIG_SOURCE" ]]; then
   cp "$KUBECONFIG_SOURCE" "$PATCHED"
   chmod 600 "$PATCHED"
-  sed -i 's|https://127\.0\.0\.1:[0-9]*|https://panoptes-local-control-plane:6443|g' "$PATCHED"
+  sed -i 's|https://127\.0\.0\.1:[0-9]*|https://tessera-local-control-plane:6443|g' "$PATCHED"
   export KUBECONFIG="$PATCHED"
 fi
 

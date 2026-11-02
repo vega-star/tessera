@@ -1,135 +1,88 @@
-# Local mode — ARC deployment guide
+# Modo local — implantação do ARC
 
-This guide covers deploying ARC onto the local kind cluster managed by
-`infrastructure/clusters/local/` using `MODE=local` (the default).
+**Idioma:** Português (Brasil) | [English](LOCAL_GUIDE.en.md)
 
-See `INSTRUCTIONS.md` (one level up) for an overview of how local and enterprise
-modes relate.
+Este guia descreve a implantação do ARC no cluster kind criado em
+`infrastructure/clusters/local/`. `MODE=local` é o padrão.
 
----
+## Pré-requisitos
 
-## Prerequisites
+- Terraform 1.7 ou superior;
+- kubectl 1.28 ou superior;
+- Helm 3.12 ou superior;
+- kind 0.24 ou superior;
+- Docker 20.10 ou superior;
+- curl e jq;
+- cluster kind iniciado com `make apply` na raiz do Tessera.
 
-| Tool | Minimum |
-|---|---|
-| Terraform | ≥ 1.7.0 |
-| kubectl | ≥ 1.28 |
-| helm | ≥ 3.12 |
-| kind | ≥ 0.24 |
-| docker | ≥ 20.10 |
-| curl, jq | any (chart download) |
-| go | ≥ 1.21 | optional — only needed for the controller image source-build fallback |
+## 1. Configurar arquivos locais
 
-The kind cluster must be running before deploying ARC:
+Na raiz do repositório:
 
 ```sh
-make apply   # from the repo root — creates the kind cluster
-```
-
----
-
-## 1 — Set credentials
-
-```sh
-# Copy the secrets template
+cp infrastructure/runners/arc/local/local.tfvars.example \
+  infrastructure/runners/arc/local/local.tfvars
 cp infrastructure/runners/arc/local/secrets.tfvars.example \
-   infrastructure/runners/arc/local/secrets.tfvars
-
-# Edit and fill in your GitHub PAT
-$EDITOR infrastructure/runners/arc/local/secrets.tfvars
-# Set: github_token = "ghp_..."
-# Required PAT scopes:
-#   repo-level runners → repo
-#   org-level runners  → manage_runners:org
+  infrastructure/runners/arc/local/secrets.tfvars
 ```
 
-The `github_token` is used for:
-- Chart download from ghcr.io (Method 1; Method 2 works without auth)
-- Runner registration with GitHub
+Revise `local/local.tfvars`, em especial `github_config_url`, `arc_namespace`
+e `runner_pools`. Preencha `local/secrets.tfvars` com um token PAT ou
+credenciais do GitHub App. Não versione esses arquivos.
 
----
+## 2. Implantar
 
-## 2 — Review `local.tfvars`
+```sh
+make arc-setup
+```
 
-`local.tfvars` is committed and has safe defaults. Key fields to review:
+O alvo baixa os charts, prepara a imagem do controller para o kind e executa
+`terraform apply`. Para executar as etapas separadamente:
 
-| Field | Default | Notes |
+```sh
+make arc-pull-charts
+make arc-load-images
+make arc-apply
+```
+
+Esses alvos do Makefile raiz usam `MODE=local`.
+
+## 3. Verificar
+
+```sh
+make arc-validate
+make arc-status
+make arc-runners
+make arc-logs
+make arc-output
+```
+
+Use o valor `runner_scale_set_name` exibido por `make arc-output` em
+`runs-on` nos workflows. O rótulo padrão está em
+`infrastructure/runners/arc/local/local.tfvars.example`.
+
+## Carregamento da imagem do controller
+
+Antes do Terraform aplicar o chart, a imagem do controller precisa estar
+disponível no containerd do kind. `arc-load-images` tenta baixar e carregar a
+imagem; os scripts em `infrastructure/runners/arc/scripts/` dão suporte ao
+fallback.
+
+## Solução de problemas
+
+| Sintoma | Causa provável | Ação |
 |---|---|---|
-| `github_config_url` | `https://github.com/vega-star/panoptes` | Change to your org/repo |
-| `arc_namespace` | `action-runner-controller` | Namespace for the controller |
-| `runner_pools` | `arc-runner-set` | Adjust `runner_scale_set_name` as needed |
+| Cluster kind indisponível | O cluster ainda não foi iniciado | Execute `make apply` na raiz |
+| `ImagePullBackOff` | Imagem não carregada no kind | Execute `make arc-load-images` |
+| `401 Bad credentials` | Token ausente, inválido ou sem escopo | Atualize `local/secrets.tfvars` e reaplique |
+| `404` no registro do runner | `github_config_url` incorreta | Confira a URL e as permissões do App |
+| Listener não inicia | Falha de autenticação ou configuração | Execute `make arc-validate` e consulte `make arc-logs` |
 
----
-
-## 3 — Deploy
-
-### One-shot (recommended)
+## Remover
 
 ```sh
-make arc-local-setup
+make arc-destroy
 ```
 
-This runs, in order: chart download → controller image pre-load → `terraform apply`.
-
-### Step-by-step
-
-```sh
-make arc-local-pull-charts      # download .tgz (cached on disk)
-make arc-local-load-images      # inject controller image into kind
-make arc-local-apply            # terraform apply
-```
-
----
-
-## 4 — Verify
-
-```sh
-make arc-local-validate         # GitHub auth, controller logs, listener health
-make arc-local-status           # Helm releases + controller pods
-make arc-local-runners          # runner pods (appear only when jobs are queued)
-make arc-local-logs             # tail controller logs
-make arc-local-output           # Terraform outputs (includes runs-on labels)
-```
-
-To use the `runs-on` label in a workflow:
-
-```yaml
-jobs:
-  build:
-    runs-on: panoptes-arc-local   # value from arc-local-output → runner_pools[*].runner_scale_set_name
-```
-
----
-
-## Controller image pre-loading
-
-Before `terraform apply`, the ARC controller image must be present in kind's
-containerd. `arc-load-images` tries three methods:
-
-| # | Method | Auth required |
-|---|---|---|
-| 1 | `docker pull` + `docker save \| ctr import` | none (public image) |
-| 2 | OCI HTTP API (`scripts/load-oci-image.sh`) | optional PAT |
-| 3 | Build from source (`scripts/build-controller.sh`) | none (requires `go`) |
-
-Method 3 is the last resort and takes several minutes. It is triggered
-automatically if methods 1 and 2 both fail.
-
----
-
-## Troubleshooting
-
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| `kind cluster not running` | `make apply` not run | `make apply` from repo root |
-| `ImagePullBackOff` on controller pod | Image not pre-loaded | `make arc-local-load-images` |
-| `401 Bad credentials` | Invalid or missing token | Update `local/secrets.tfvars`, re-run `make arc-local-apply` |
-| `404` on registration token URL | Wrong `github_config_url` in `local.tfvars` | Update URL, re-apply |
-| Listener pod not starting | Auth failure after controller is up | Check `make arc-local-validate` |
-
-### Teardown
-
-```sh
-make arc-local-destroy    # remove Helm releases (keeps kind cluster)
-make cluster-delete       # delete the kind cluster entirely
-```
+Isso remove as releases do ARC, mas mantém o cluster kind. Para excluir o
+cluster também, revise os recursos e execute `make cluster-delete`.

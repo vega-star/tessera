@@ -12,7 +12,7 @@ jobs:
   # Build artifact and run static tests
   build:
     name: Build
-    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml
+    uses: ./.github/workflows/local-ci.yml
     secrets: inherit
     with:
       language: ${{ vars.LANGUAGE }}
@@ -22,7 +22,7 @@ jobs:
   # Deploy to local Kubernetes cluster
   deploy:
     name: Deploy
-    uses: ./organizations/Local-Core/reusable-workflows/.github/workflows/local-cd.yml
+    uses: ./.github/workflows/local-cd.yml
     secrets: inherit
     needs: build
     with:

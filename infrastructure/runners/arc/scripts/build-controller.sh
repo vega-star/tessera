@@ -8,7 +8,7 @@
 #
 # Arguments:
 #   $1  ARC version (e.g. 0.9.3)
-#   $2  kind cluster name (e.g. panoptes-local)
+#   $2  kind cluster name (e.g. tessera-local)
 #   $3  image tag to produce (e.g. ghcr.io/actions/gha-runner-scale-set-controller:0.9.3)
 #
 # Dependencies: go >= 1.21, docker, kind, curl, tar

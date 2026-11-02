@@ -1,6 +1,6 @@
 # Speckit: Local-Actions — Composite Actions
 
-This folder is the **atomic layer** of the Panoptes CI pipeline. Each subdirectory is a GitHub Actions composite action that does exactly one job (set up a runtime, run a build, scan code, etc.). No orchestration logic belongs here — that lives in `Local-Core/reusable-workflows/`.
+This folder is the **atomic layer** of the Tessera CI pipeline. Each subdirectory is a GitHub Actions composite action that does exactly one job (set up a runtime, run a build, scan code, etc.). Workflow orchestration belongs in `.github/workflows/`.
 
 ---
 
@@ -11,7 +11,7 @@ The pipeline is split into three layers to keep each concern isolated and indepe
 | Layer | Location | Responsibility |
 |---|---|---|
 | **Composite actions** | `Local-Actions/` | Atomic steps (setup, build, scan, deploy) |
-| **Reusable workflows** | `Local-Core/reusable-workflows/` | Orchestrate composite actions via `workflow_call` |
+| **Reusable workflows** | `.github/workflows/` | Orchestrate composite actions via `workflow_call` |
 | **Caller workflows** | `Local-Core/reusable-callers/` | Project entry points that call reusable workflows |
 
 Composite actions are consumed **only** by reusable workflows. They are never called directly from a project.
@@ -66,7 +66,7 @@ Composite actions are consumed **only** by reusable workflows. They are never ca
 ### Calling a build action from a reusable workflow
 
 ```yaml
-# In organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml
+# In .github/workflows/local-ci.yml
 - name: Build .NET
   if: inputs.language == 'dotnet'
   uses: ./organizations/Local-Actions/build-dotnet
@@ -112,7 +112,7 @@ Composite actions are consumed **only** by reusable workflows. They are never ca
 1. Create `organizations/Local-Actions/<action-name>/action.yml` with `runs.using: composite`.
 2. Every `run` step **must** declare `shell: bash`.
 3. Expose required configuration via `inputs`. Pass them through from the reusable workflow.
-4. Add the corresponding step in `organizations/Local-Core/reusable-workflows/.github/workflows/local-ci.yml` (or `local-cd.yml`) guarded by the appropriate `if:` condition.
+4. If it is a language build, add it to `modular-build/action.yml`; otherwise, call it from the relevant workflow in `.github/workflows/`.
 
 ```yaml
 # Minimal composite action template
